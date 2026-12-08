@@ -9,46 +9,53 @@ import { DropoutDialog } from '@/components/students/DropoutDialog'
 import { UpdateDropoutReasonDialog } from '@/components/students/UpdateDropoutReasonDialog'
 import { ReEnrolmentDialog } from '@/components/students/ReEnrolmentDialog'
 import { FollowUpDialog } from '@/components/students/FollowUpDialog'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import type { Student, DropoutRecord } from '@/types/student'
+import type { DropoutRecord, StudentAttendanceStatus } from '@/types/student'
 import { DROPOUT_REASONS, VERIFICATION_STATUSES } from '@/components/students/DropoutDialog'
+import { getChronologicallyLatestDropout } from '@/lib/calculations'
 import {
   GraduationCap,
   Calendar,
   User,
   Phone,
-  Shield,
   ArrowLeft,
   UserX,
   History,
   PhoneCall,
   CheckCircle2,
-  Clock,
-  AlertTriangle,
-  RefreshCw,
-  FileText,
 } from 'lucide-react'
 import { cn } from 'cn'
 
 export interface StudentProfileProps {
   studentId: string
   onBack: () => void
+  backLabel?: string
   className?: string
 }
 
 type TimelineEventType =
+  | 'attendance'
   | 'dropout'
   | 'dropout-audit'
   | 'follow-up'
   | 're-enrolment'
 
+const ATTENDANCE_LABELS: Record<StudentAttendanceStatus, string> = {
+  present: 'Present',
+  absent: 'Absent',
+  late: 'Late',
+  excused: 'Excused absence',
+}
+
 interface TimelineEvent {
   id: string
   type: TimelineEventType
-  date: string // YYYY-MM-DD or ISO
+  date: string // YYYY-MM-DD shown to the reader
+  sortKey: string
   title: string
+  dropoutRecord?: DropoutRecord
   subtitle?: string
   actor: string
   details?: string
@@ -56,7 +63,12 @@ interface TimelineEvent {
   badgeVariant?: 'default' | 'risk' | 'success' | 'warning' | 'info' | 'outline' | 'muted'
 }
 
-export function StudentProfile({ studentId, onBack, className }: StudentProfileProps) {
+export function StudentProfile({
+  studentId,
+  onBack,
+  backLabel = 'Back to Student Directory',
+  className,
+}: StudentProfileProps) {
   const { currentUser, students, studentAttendance } = useSaarthi()
 
   const isVolunteer = currentUser.category === 'volunteer'
@@ -102,42 +114,74 @@ export function StudentProfile({ studentId, onBack, className }: StudentProfileP
 
     const events: TimelineEvent[] = []
 
+    const reasonLabelFor = (value: string) =>
+      DROPOUT_REASONS.find((reason) => reason.value === value)?.label || value
+    const verificationLabelFor = (value: string) =>
+      VERIFICATION_STATUSES.find((status) => status.value === value)?.label || value
+
+    for (const entries of Object.values(studentAttendance)) {
+      for (const entry of entries) {
+        if (entry.studentId !== student.id) continue
+        const statusLabel = ATTENDANCE_LABELS[entry.status]
+        events.push({
+          id: `att-${entry.id}`,
+          type: 'attendance',
+          date: entry.date,
+          sortKey: `${entry.date}T00:00:00`,
+          title: `Attendance recorded: ${statusLabel}`,
+          subtitle: entry.previousStatus
+            ? `Previous status: ${ATTENDANCE_LABELS[entry.previousStatus]}`
+            : undefined,
+          actor: entry.updatedBy || entry.recordedBy,
+          details: entry.updatedAt
+            ? `Attendance edit recorded at ${entry.updatedAt}`
+            : undefined,
+          badgeText: statusLabel,
+          badgeVariant:
+            entry.status === 'absent' || entry.status === 'excused'
+              ? 'warning'
+              : entry.status === 'late'
+                ? 'info'
+                : 'success',
+        })
+      }
+    }
+
     // 1. Dropout records and their audit history
     for (const dropout of student.dropouts) {
-      const reasonLabel =
-        DROPOUT_REASONS.find((r) => r.value === dropout.reasonCategory)?.label || dropout.reasonCategory
-      const verifLabel =
-        VERIFICATION_STATUSES.find((v) => v.value === dropout.verificationStatus)?.label ||
-        dropout.verificationStatus
+      const reasonLabel = reasonLabelFor(dropout.reasonCategory)
+      const verifLabel = verificationLabelFor(dropout.verificationStatus)
 
       events.push({
         id: `do-${dropout.id}`,
         type: 'dropout',
         date: dropout.dropoutDate,
+        sortKey: `${dropout.dropoutDate}T12:00:00`,
         title: `Recorded Dropout Event (${reasonLabel})`,
         subtitle: `Verification: ${verifLabel}`,
         actor: dropout.recordedBy,
         details: dropout.notes,
         badgeText: 'Dropout',
         badgeVariant: 'risk',
+        dropoutRecord: dropout,
       })
 
-      // Reason audits under this dropout
       for (const audit of dropout.auditHistory) {
-        const prevLabel =
-          DROPOUT_REASONS.find((r) => r.value === audit.previousReason)?.label || audit.previousReason
-        const newLabel =
-          DROPOUT_REASONS.find((r) => r.value === audit.updatedReason)?.label || audit.updatedReason
+        const prevLabel = reasonLabelFor(audit.previousReason)
+        const newLabel = reasonLabelFor(audit.updatedReason)
+        const prevVerification = verificationLabelFor(audit.previousVerification)
+        const nextVerification = verificationLabelFor(audit.updatedVerification)
 
         events.push({
           id: `audit-${audit.id}`,
           type: 'dropout-audit',
           date: audit.changedAt.slice(0, 10),
-          title: `Dropout Reason Audited: ${prevLabel} → ${newLabel}`,
-          subtitle: `Verification updated: ${audit.previousVerification} → ${audit.updatedVerification}`,
+          sortKey: audit.changedAt,
+          title: `Reason updated: ${prevLabel} → ${newLabel}`,
+          subtitle: `Verification: ${prevVerification} → ${nextVerification}`,
           actor: audit.changedBy,
           details: audit.notes,
-          badgeText: 'Audit Log',
+          badgeText: 'Audit log',
           badgeVariant: 'warning',
         })
       }
@@ -145,16 +189,28 @@ export function StudentProfile({ studentId, onBack, className }: StudentProfileP
 
     // 2. Follow-up interventions
     for (const fu of student.followUps) {
+      const linkedDropout = fu.dropoutRecordId
+        ? student.dropouts.find((dropout) => dropout.id === fu.dropoutRecordId)
+        : undefined
+      const linkLabel =
+        fu.promptedBy === 'irregular-attendance'
+          ? 'Linked to irregular attendance alert'
+          : linkedDropout
+            ? `Linked to dropout on ${linkedDropout.dropoutDate}`
+            : fu.dropoutRecordId
+              ? 'Linked to a dropout record'
+              : 'No prompt recorded'
       events.push({
         id: `fu-${fu.id}`,
         type: 'follow-up',
         date: fu.date,
+        sortKey: `${fu.date}T15:00:00`,
         title: `Staff Follow-up: ${fu.actionTaken}`,
-        subtitle: `Outcome: ${fu.outcome}`,
+        subtitle: `Outcome: ${fu.outcome}. ${linkLabel}`,
         actor: fu.responsibleStaff,
         details: fu.notes,
         badgeText: 'Follow-up',
-        badgeVariant: fu.outcome === 'contacted-rejoining' ? 'success' : 'outline',
+        badgeVariant: fu.outcome === 'pending' ? 'warning' : 'outline',
       })
     }
 
@@ -164,6 +220,7 @@ export function StudentProfile({ studentId, onBack, className }: StudentProfileP
         id: `re-${re.id}`,
         type: 're-enrolment',
         date: re.reEnrolmentDate,
+        sortKey: `${re.reEnrolmentDate}T18:00:00`,
         title: `Formal Student Re-Enrolment into Class ${student.class}-${student.section}`,
         actor: re.recordedBy,
         details: re.notes,
@@ -173,8 +230,8 @@ export function StudentProfile({ studentId, onBack, className }: StudentProfileP
     }
 
     // Sort descending chronologically
-    return events.sort((a, b) => b.date.localeCompare(a.date))
-  }, [student])
+    return events.sort((a, b) => b.sortKey.localeCompare(a.sortKey))
+  }, [student, studentAttendance])
 
   // ─── Volunteer & Privacy Boundaries (Principle VIII & SC-007) ───
   if (isVolunteer) {
@@ -197,8 +254,7 @@ export function StudentProfile({ studentId, onBack, className }: StudentProfileP
     )
   }
 
-  const latestDropout =
-    student.dropouts.length > 0 ? student.dropouts[student.dropouts.length - 1] : null
+  const latestDropout = getChronologicallyLatestDropout(student.dropouts)
 
   return (
     <div className={cn('flex flex-col gap-6', className)}>
@@ -212,7 +268,7 @@ export function StudentProfile({ studentId, onBack, className }: StudentProfileP
           className="w-fit flex items-center gap-1.5"
         >
           <ArrowLeft className="size-4" />
-          <span>Back to Student Directory</span>
+          <span>{backLabel}</span>
         </Button>
 
         {/* Action CTAs */}
@@ -400,7 +456,7 @@ export function StudentProfile({ studentId, onBack, className }: StudentProfileP
 
         {timelineEvents.length === 0 ? (
           <div className="py-12 text-center text-sm text-[var(--color-muted)]">
-            No dropout, follow-up, or re-enrolment events recorded yet for this student.
+            No attendance, dropout, follow-up, or re-enrolment events recorded yet for this student.
           </div>
         ) : (
           <div className="relative border-l-2 border-[var(--color-border)] ml-4 pl-6 space-y-8">
@@ -411,6 +467,7 @@ export function StudentProfile({ studentId, onBack, className }: StudentProfileP
                   <div
                     className={cn(
                       'absolute -left-[31px] top-1 size-4 rounded-full border-2 border-white',
+                      event.type === 'attendance' && 'bg-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/20',
                       event.type === 'dropout' && 'bg-[var(--color-error)] ring-2 ring-[var(--color-error)]/20',
                       event.type === 'dropout-audit' && 'bg-[var(--color-accent)] ring-2 ring-[var(--color-accent)]/20',
                       event.type === 'follow-up' && 'bg-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/20',
@@ -449,9 +506,25 @@ export function StudentProfile({ studentId, onBack, className }: StudentProfileP
                       </p>
                     )}
 
-                    <div className="flex items-center gap-1 text-[11px] text-[var(--color-muted)] pt-1">
-                      <span>Recorded by:</span>
-                      <strong className="text-[var(--color-text)]">{event.actor}</strong>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-1 text-[11px] text-[var(--color-muted)]">
+                        <span>Recorded by:</span>
+                        <strong className="text-[var(--color-text)]">{event.actor}</strong>
+                      </div>
+                      {isLead && event.type === 'dropout' && event.dropoutRecord && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={() => {
+                            setTargetDropoutRecord(event.dropoutRecord ?? null)
+                            setIsUpdateReasonDialogOpen(true)
+                          }}
+                        >
+                          Update this reason
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -486,7 +559,6 @@ export function StudentProfile({ studentId, onBack, className }: StudentProfileP
 
       <FollowUpDialog
         student={student}
-        dropoutRecordId={latestDropout ? latestDropout.id : undefined}
         isOpen={isFollowUpDialogOpen}
         onClose={() => setIsFollowUpDialogOpen(false)}
       />

@@ -13,6 +13,7 @@ import type {
   DropoutReasonCategory,
   VerificationStatus,
   FollowUpOutcome,
+  FollowUpPrompt,
 } from '@/types/student'
 import type {
   Teacher,
@@ -26,7 +27,16 @@ import { mockStudents } from '@/data/mockStudents'
 import { mockTeachers } from '@/data/mockTeachers'
 import { mockActivities } from '@/data/mockActivities'
 import { defaultSettings } from '@/data/mockSettings'
-import { isValidReEnrolmentDate } from '@/lib/calculations'
+import {
+  calculateStudentAbsenceAlert,
+  calculateTeacherAvailability,
+  detectTeacherConflict,
+  getActivityDateRange,
+  getChronologicallyLatestDropout,
+  getTodayDateString,
+  isValidReEnrolmentDate,
+  resolveTeacherForUser,
+} from '@/lib/calculations'
 
 // ─── Mock Users (Role Switching) ──────────────────────────────────────────────
 
@@ -105,6 +115,8 @@ export const initialStudentAttendance: Record<string, StudentAttendanceEntry[]> 
 
 // ─── State Interface ──────────────────────────────────────────────────────────
 
+export type ActionResult = { success: true } | { success: false; error: string }
+
 export interface SaarthiState {
   currentUser: UserContext
   students: Student[]
@@ -132,7 +144,7 @@ export interface SaarthiContextValue extends SaarthiState {
       verificationStatus: VerificationStatus
       notes?: string
     },
-  ) => void
+  ) => ActionResult
   updateDropoutReason: (
     studentId: string,
     dropoutRecordId: string,
@@ -141,10 +153,11 @@ export interface SaarthiContextValue extends SaarthiState {
       verificationStatus: VerificationStatus
       notes?: string
     },
-  ) => void
+  ) => ActionResult
   recordFollowUp: (
     studentId: string,
     data: {
+      promptedBy: FollowUpPrompt
       dropoutRecordId?: string
       date: string
       responsibleStaff: string
@@ -152,27 +165,30 @@ export interface SaarthiContextValue extends SaarthiState {
       outcome: FollowUpOutcome
       notes?: string
     },
-  ) => void
+  ) => ActionResult
   recordReEnrolment: (
     studentId: string,
     data: {
       reEnrolmentDate: string
       notes?: string
     },
-  ) => { success: boolean; error?: string }
+  ) => ActionResult
   recordTeacherAttendance: (
     date: string,
     records: Omit<TeacherAttendanceEntry, 'id'>[],
   ) => void
+  recordLeave: (
+    data: Omit<LeaveRecord, 'id'>,
+  ) => ActionResult
   submitExternalActivity: (
     activity: Omit<ExternalActivity, 'id' | 'status' | 'submittedAt' | 'assignedTeacherIds'>,
-  ) => void
+  ) => ActionResult
   confirmTeacherAssignments: (
     activityId: string,
     teacherIds: string[],
     overrideOptions?: { staffingReason?: string; conflictReason?: string },
   ) => { success: boolean; warnings?: string[] }
-  updateSettings: (newSettings: Partial<SchoolSettings>) => void
+  updateSettings: (newSettings: Partial<SchoolSettings>) => ActionResult
 }
 
 // ─── Action Types ─────────────────────────────────────────────────────────────
@@ -180,72 +196,77 @@ export interface SaarthiContextValue extends SaarthiState {
 type Action =
   | { type: 'SWITCH_USER'; payload: { userId: string } }
   | {
-      type: 'RECORD_STUDENT_ATTENDANCE'
-      payload: {
-        date: string
-        records: Omit<StudentAttendanceEntry, 'id'>[]
-        isLeadOverride?: boolean
-      }
+    type: 'RECORD_STUDENT_ATTENDANCE'
+    payload: {
+      date: string
+      records: Omit<StudentAttendanceEntry, 'id'>[]
+      isLeadOverride?: boolean
     }
+  }
   | {
-      type: 'RECORD_DROPOUT'
-      payload: {
-        studentId: string
-        dropoutDate: string
-        reasonCategory: DropoutReasonCategory
-        verificationStatus: VerificationStatus
-        notes?: string
-      }
+    type: 'RECORD_DROPOUT'
+    payload: {
+      studentId: string
+      dropoutDate: string
+      reasonCategory: DropoutReasonCategory
+      verificationStatus: VerificationStatus
+      notes?: string
     }
+  }
   | {
-      type: 'UPDATE_DROPOUT_REASON'
-      payload: {
-        studentId: string
-        dropoutRecordId: string
-        reasonCategory: DropoutReasonCategory
-        verificationStatus: VerificationStatus
-        notes?: string
-      }
+    type: 'UPDATE_DROPOUT_REASON'
+    payload: {
+      studentId: string
+      dropoutRecordId: string
+      reasonCategory: DropoutReasonCategory
+      verificationStatus: VerificationStatus
+      notes?: string
     }
+  }
   | {
-      type: 'RECORD_FOLLOW_UP'
-      payload: {
-        studentId: string
-        dropoutRecordId?: string
-        date: string
-        responsibleStaff: string
-        actionTaken: string
-        outcome: FollowUpOutcome
-        notes?: string
-      }
+    type: 'RECORD_FOLLOW_UP'
+    payload: {
+      studentId: string
+      promptedBy: FollowUpPrompt
+      dropoutRecordId?: string
+      date: string
+      responsibleStaff: string
+      actionTaken: string
+      outcome: FollowUpOutcome
+      notes?: string
     }
+  }
   | {
-      type: 'RECORD_RE_ENROLMENT'
-      payload: {
-        studentId: string
-        reEnrolmentDate: string
-        notes?: string
-      }
+    type: 'RECORD_RE_ENROLMENT'
+    payload: {
+      studentId: string
+      reEnrolmentDate: string
+      notes?: string
     }
+  }
   | {
-      type: 'RECORD_TEACHER_ATTENDANCE'
-      payload: {
-        date: string
-        records: Omit<TeacherAttendanceEntry, 'id'>[]
-      }
+    type: 'RECORD_TEACHER_ATTENDANCE'
+    payload: {
+      date: string
+      records: Omit<TeacherAttendanceEntry, 'id'>[]
     }
+  }
   | {
-      type: 'SUBMIT_EXTERNAL_ACTIVITY'
-      payload: Omit<ExternalActivity, 'id' | 'status' | 'submittedAt' | 'assignedTeacherIds'>
-    }
+    type: 'RECORD_LEAVE'
+    payload: Omit<LeaveRecord, 'id'>
+  }
   | {
-      type: 'CONFIRM_TEACHER_ASSIGNMENTS'
-      payload: {
-        activityId: string
-        teacherIds: string[]
-        overrideOptions?: { staffingReason?: string; conflictReason?: string }
-      }
+    type: 'SUBMIT_EXTERNAL_ACTIVITY'
+    payload: Omit<ExternalActivity, 'id' | 'status' | 'submittedAt' | 'assignedTeacherIds'>
+  }
+  | {
+    type: 'CONFIRM_TEACHER_ASSIGNMENTS'
+    payload: {
+      activityId: string
+      teacherIds: string[]
+      overrideOptions?: { staffingReason?: string; conflictReason?: string }
     }
+  }
   | { type: 'UPDATE_SETTINGS'; payload: Partial<SchoolSettings> }
 
 // ─── Initial State ────────────────────────────────────────────────────────────
@@ -262,6 +283,267 @@ const initialState: SaarthiState = {
   settings: defaultSettings,
 }
 
+// ─── Authorisation ────────────────────────────────────────────────────────────
+
+function isSchoolLead(user: UserContext): boolean {
+  return user.category === 'teacher' && user.isAuthorisedSchoolLead
+}
+
+function teacherCanAccessStudent(user: UserContext, student: Student): boolean {
+  if (user.category !== 'teacher') return false
+  if (user.isAuthorisedSchoolLead) return true
+  if (user.assignedClasses.length === 0) return true
+  return user.assignedClasses.includes(`${student.class}-${student.section}`)
+}
+
+function validateRecordDropout(
+  state: SaarthiState,
+  payload: { studentId: string; reasonCategory: DropoutReasonCategory },
+): string | null {
+  if (!isSchoolLead(state.currentUser)) {
+    return 'Only an authorised School Lead can record a dropout.'
+  }
+  const student = state.students.find((s) => s.id === payload.studentId)
+  if (!student) return 'Student not found.'
+  if (student.enrolmentStatus !== 'enrolled') {
+    return 'A dropout can only be recorded for a student who is currently enrolled.'
+  }
+  if (!payload.reasonCategory) {
+    return 'A dropout reason must be explicitly selected. The system does not infer one.'
+  }
+  return null
+}
+
+function validateUpdateDropoutReason(
+  state: SaarthiState,
+  payload: {
+    studentId: string
+    dropoutRecordId: string
+    reasonCategory: DropoutReasonCategory
+    verificationStatus: VerificationStatus
+    notes?: string
+  },
+): string | null {
+  if (!isSchoolLead(state.currentUser)) {
+    return 'Only an authorised School Lead can update a dropout reason or verification status.'
+  }
+  const student = state.students.find((s) => s.id === payload.studentId)
+  if (!student) return 'Student not found.'
+  const dropout = student.dropouts.find((d) => d.id === payload.dropoutRecordId)
+  if (!dropout) return 'Dropout record not found.'
+  if (!payload.notes?.trim()) {
+    return 'A change note is required so the audit history explains this update.'
+  }
+  if (
+    dropout.reasonCategory === payload.reasonCategory &&
+    dropout.verificationStatus === payload.verificationStatus
+  ) {
+    return 'Change the reason or the verification status. An unchanged record is not added to the audit history.'
+  }
+  return null
+}
+
+function validateRecordFollowUp(
+  state: SaarthiState,
+  payload: {
+    studentId: string
+    promptedBy: FollowUpPrompt
+    dropoutRecordId?: string
+    actionTaken: string
+    responsibleStaff: string
+  },
+): string | null {
+  if (state.currentUser.category === 'volunteer') {
+    return 'Volunteers cannot record or view individual student follow-ups.'
+  }
+  const student = state.students.find((s) => s.id === payload.studentId)
+  if (!student) return 'Student not found.'
+  if (!teacherCanAccessStudent(state.currentUser, student)) {
+    return 'You can only record follow-ups for students in your assigned classes.'
+  }
+  if (!payload.actionTaken.trim() || !payload.responsibleStaff.trim()) {
+    return 'A follow-up needs the action taken and the responsible staff member.'
+  }
+  if (payload.promptedBy === 'dropout') {
+    if (!payload.dropoutRecordId) {
+      return 'Choose the dropout event this follow-up is about.'
+    }
+    const linked = student.dropouts.some((d) => d.id === payload.dropoutRecordId)
+    if (!linked) return 'That dropout record does not belong to this student.'
+    return null
+  }
+  if (payload.promptedBy === 'irregular-attendance') {
+    const entries = Object.values(state.studentAttendance).flat()
+    const alert = calculateStudentAbsenceAlert(student.id, entries, state.settings)
+    if (!alert.hasAlert) {
+      return 'This student does not have an active irregular-attendance alert to attach this follow-up to.'
+    }
+    return null
+  }
+  return 'Choose the dropout or irregular-attendance alert this follow-up responds to.'
+}
+
+function validateRecordReEnrolment(
+  state: SaarthiState,
+  payload: { studentId: string; reEnrolmentDate: string },
+): string | null {
+  if (!isSchoolLead(state.currentUser)) {
+    return 'Only an authorised School Lead can record a re-enrolment.'
+  }
+  const student = state.students.find((s) => s.id === payload.studentId)
+  if (!student) return 'Student not found.'
+  if (student.enrolmentStatus !== 'dropped-out') {
+    return 'Re-enrolment can only be recorded for a student who is currently dropped out.'
+  }
+  const latestDropout = getChronologicallyLatestDropout(student.dropouts)
+  if (!latestDropout) {
+    return 'Re-enrolment requires an existing dropout record. Earlier records are never removed.'
+  }
+  if (!isValidReEnrolmentDate(payload.reEnrolmentDate, latestDropout.dropoutDate)) {
+    return `Re-enrolment date (${payload.reEnrolmentDate}) must be after the latest dropout date (${latestDropout.dropoutDate}).`
+  }
+  return null
+}
+
+function validateSubmitExternalActivity(
+  state: SaarthiState,
+  payload: Omit<ExternalActivity, 'id' | 'status' | 'submittedAt' | 'assignedTeacherIds'>,
+): string | null {
+  if (state.currentUser.category !== 'volunteer' && !isSchoolLead(state.currentUser)) {
+    return 'Only Educational Volunteers or Authorised School Leads may submit external activity announcements.'
+  }
+  if (
+    !payload.title.trim() ||
+    !payload.organisingInstitution.trim() ||
+    !payload.purpose.trim() ||
+    !payload.location.trim() ||
+    !payload.startDate ||
+    !payload.endDate ||
+    !payload.submittedBy.trim()
+  ) {
+    return 'All activity announcement fields (title, institution, purpose, location, dates, submitter) are required.'
+  }
+  if (payload.startDate > payload.endDate) {
+    return 'Activity start date cannot be after end date.'
+  }
+  return null
+}
+
+function validateConfirmTeacherAssignments(
+  state: SaarthiState,
+  activityId: string,
+  teacherIds: string[],
+  overrideOptions?: { staffingReason?: string; conflictReason?: string },
+): string[] {
+  const warnings: string[] = []
+  if (!isSchoolLead(state.currentUser)) {
+    warnings.push('Only an Authorised School Lead can confirm teacher assignments (FR-005, FR-100).')
+    return warnings
+  }
+  const activity = state.activities.find((a) => a.id === activityId)
+  if (!activity) {
+    warnings.push('Activity announcement not found.')
+    return warnings
+  }
+  if (activity.status === 'cancelled') {
+    warnings.push('Cannot assign teachers to a cancelled activity.')
+    return warnings
+  }
+  if (teacherIds.length === 0) {
+    warnings.push('Select at least one teacher to confirm this assignment.')
+    return warnings
+  }
+
+  const confirmedActivityDates = new Map<string, { startDate: string; endDate: string }>()
+  for (const act of state.activities) {
+    if (act.status === 'confirmed' && act.id !== activityId) {
+      confirmedActivityDates.set(act.id, { startDate: act.startDate, endDate: act.endDate })
+    }
+  }
+  confirmedActivityDates.set(activityId, { startDate: activity.startDate, endDate: activity.endDate })
+
+  const otherAssignments = state.assignments.filter((a) => a.activityId !== activityId)
+  const syntheticAssignments: TeacherAssignment[] = [
+    ...otherAssignments,
+    ...teacherIds.map((teacherId) => ({
+      id: `preview-${teacherId}`,
+      teacherId,
+      activityId,
+      confirmedBy: state.currentUser.name,
+      confirmedAt: '',
+      hasStaffingWarningOverride: false,
+      hasConflictOverride: false,
+    })),
+  ]
+
+  const activityDates = getActivityDateRange(activity.startDate, activity.endDate)
+  const hasStaffingBreach = activityDates.some((date) => {
+    const entries = state.teacherAttendance[date] || []
+    const calc = calculateTeacherAvailability(
+      date,
+      state.teachers.length,
+      entries,
+      state.leaves,
+      syntheticAssignments,
+      confirmedActivityDates,
+      state.settings,
+    )
+    return calc.isStaffingWarningTriggered
+  })
+
+  if (hasStaffingBreach && !overrideOptions?.staffingReason?.trim()) {
+    warnings.push(
+      `Confirming drops on-site faculty below the minimum threshold of ${state.settings.minimumStaffingHeadcount}. Enter a staffing override reason to proceed (FR-104).`,
+    )
+  }
+
+  const hasConflict = teacherIds.some((tId) =>
+    detectTeacherConflict(tId, activity.startDate, activity.endDate, otherAssignments, confirmedActivityDates),
+  )
+  if (hasConflict && !overrideOptions?.conflictReason?.trim()) {
+    warnings.push(
+      'One or more selected teachers have an overlapping confirmed external duty. Enter a conflict override reason to proceed (FR-106).',
+    )
+  }
+
+  return warnings
+}
+
+function validateUpdateSettings(
+  state: SaarthiState,
+  payload: Partial<SchoolSettings>,
+): string | null {
+  if (!isSchoolLead(state.currentUser)) {
+    return 'Only an Authorised School Lead can modify school staffing and absence settings (FR-007).'
+  }
+  const merged: SchoolSettings = { ...state.settings, ...payload }
+  if (!merged.schoolName.trim()) {
+    return 'School name cannot be empty.'
+  }
+  if (!Number.isInteger(merged.minimumStaffingHeadcount) || merged.minimumStaffingHeadcount < 1) {
+    return 'Minimum on-site teacher headcount must be a whole number of at least 1.'
+  }
+  if (
+    !Number.isInteger(merged.irregularAbsenceConsecutiveDays) ||
+    merged.irregularAbsenceConsecutiveDays < 1
+  ) {
+    return 'Consecutive absence threshold must be at least 1 day.'
+  }
+  if (
+    !Number.isInteger(merged.irregularAbsenceRollingDays) ||
+    merged.irregularAbsenceRollingDays < 1
+  ) {
+    return 'Rolling total absence threshold must be at least 1 day.'
+  }
+  if (
+    !Number.isInteger(merged.irregularAbsenceRollingWindowDays) ||
+    merged.irregularAbsenceRollingWindowDays < merged.irregularAbsenceRollingDays
+  ) {
+    return 'Rolling window duration must be at least equal to the rolling absence threshold.'
+  }
+  return null
+}
+
 // ─── Reducer ──────────────────────────────────────────────────────────────────
 
 function saarthiReducer(state: SaarthiState, action: Action): SaarthiState {
@@ -273,12 +555,14 @@ function saarthiReducer(state: SaarthiState, action: Action): SaarthiState {
     }
 
     case 'RECORD_STUDENT_ATTENDANCE': {
+      if (state.currentUser.category === 'volunteer') return state
       const { date, records, isLeadOverride } = action.payload
+      const nowIso = new Date().toISOString()
+      const isSameDay = date === getTodayDateString()
+      if (!isSameDay && !isSchoolLead(state.currentUser)) return state
+
       const existingEntries = state.studentAttendance[date] || []
       const existingMap = new Map(existingEntries.map((e) => [e.studentId, e]))
-
-      const nowIso = new Date().toISOString()
-      const isSameDay = date === nowIso.slice(0, 10)
 
       for (const rec of records) {
         const existing = existingMap.get(rec.studentId)
@@ -314,20 +598,10 @@ function saarthiReducer(state: SaarthiState, action: Action): SaarthiState {
     }
 
     case 'RECORD_DROPOUT': {
+      if (validateRecordDropout(state, action.payload)) return state
       const { studentId, dropoutDate, reasonCategory, verificationStatus, notes } = action.payload
-      const nowIso = new Date().toISOString()
 
       const newDropoutId = `do-${Date.now()}`
-      const initialAudit: ReasonAuditEntry = {
-        id: `aud-${Date.now()}-1`,
-        previousReason: 'unknown',
-        updatedReason: reasonCategory,
-        previousVerification: 'reported',
-        updatedVerification: verificationStatus,
-        changedBy: state.currentUser.name,
-        changedAt: nowIso,
-        notes: notes || 'Initial recorded dropout reason',
-      }
 
       const newDropoutRecord: DropoutRecord = {
         id: newDropoutId,
@@ -337,7 +611,7 @@ function saarthiReducer(state: SaarthiState, action: Action): SaarthiState {
         verificationStatus,
         recordedBy: state.currentUser.name,
         notes,
-        auditHistory: [initialAudit],
+        auditHistory: [],
       }
 
       const updatedStudents = state.students.map((student) => {
@@ -353,6 +627,7 @@ function saarthiReducer(state: SaarthiState, action: Action): SaarthiState {
     }
 
     case 'UPDATE_DROPOUT_REASON': {
+      if (validateUpdateDropoutReason(state, action.payload)) return state
       const { studentId, dropoutRecordId, reasonCategory, verificationStatus, notes } = action.payload
       const nowIso = new Date().toISOString()
 
@@ -388,13 +663,15 @@ function saarthiReducer(state: SaarthiState, action: Action): SaarthiState {
     }
 
     case 'RECORD_FOLLOW_UP': {
-      const { studentId, dropoutRecordId, date, responsibleStaff, actionTaken, outcome, notes } =
+      if (validateRecordFollowUp(state, action.payload)) return state
+      const { studentId, promptedBy, dropoutRecordId, date, responsibleStaff, actionTaken, outcome, notes } =
         action.payload
 
       const newFollowUp: FollowUpRecord = {
         id: `fu-${Date.now()}`,
         studentId,
-        dropoutRecordId,
+        promptedBy,
+        dropoutRecordId: promptedBy === 'dropout' ? dropoutRecordId : undefined,
         date,
         responsibleStaff,
         actionTaken,
@@ -414,6 +691,7 @@ function saarthiReducer(state: SaarthiState, action: Action): SaarthiState {
     }
 
     case 'RECORD_RE_ENROLMENT': {
+      if (validateRecordReEnrolment(state, action.payload)) return state
       const { studentId, reEnrolmentDate, notes } = action.payload
 
       const newReEnrolment: ReEnrolmentRecord = {
@@ -437,7 +715,9 @@ function saarthiReducer(state: SaarthiState, action: Action): SaarthiState {
     }
 
     case 'RECORD_TEACHER_ATTENDANCE': {
+      if (state.currentUser.category === 'volunteer') return state
       const { date, records } = action.payload
+      if (date !== getTodayDateString() && !isSchoolLead(state.currentUser)) return state
       const mappedRecords: TeacherAttendanceEntry[] = records.map((rec) => ({
         ...rec,
         id: `ta-${rec.teacherId}-${date}-${Math.random().toString(36).slice(2, 7)}`,
@@ -453,10 +733,34 @@ function saarthiReducer(state: SaarthiState, action: Action): SaarthiState {
       }
     }
 
+    case 'RECORD_LEAVE': {
+      if (state.currentUser.category === 'volunteer') return state
+      const ownTeacher = resolveTeacherForUser(state.currentUser, state.teachers)
+      if (!isSchoolLead(state.currentUser) && ownTeacher?.id !== action.payload.teacherId) {
+        return state
+      }
+      if (action.payload.startDate > action.payload.endDate) return state
+      const newLeave: LeaveRecord = {
+        ...action.payload,
+        id: `lv-${Date.now()}`,
+      }
+      return {
+        ...state,
+        leaves: [newLeave, ...state.leaves],
+      }
+    }
+
     case 'SUBMIT_EXTERNAL_ACTIVITY': {
+      if (validateSubmitExternalActivity(state, action.payload)) return state
       const nowIso = new Date().toISOString()
       const newActivity: ExternalActivity = {
-        ...action.payload,
+        title: action.payload.title.trim(),
+        organisingInstitution: action.payload.organisingInstitution.trim(),
+        purpose: action.payload.purpose.trim(),
+        location: action.payload.location.trim(),
+        startDate: action.payload.startDate,
+        endDate: action.payload.endDate,
+        submittedBy: action.payload.submittedBy.trim(),
         id: `act-${Date.now()}`,
         status: 'submitted',
         submittedAt: nowIso,
@@ -471,6 +775,9 @@ function saarthiReducer(state: SaarthiState, action: Action): SaarthiState {
 
     case 'CONFIRM_TEACHER_ASSIGNMENTS': {
       const { activityId, teacherIds, overrideOptions } = action.payload
+      if (validateConfirmTeacherAssignments(state, activityId, teacherIds, overrideOptions).length > 0) {
+        return state
+      }
       const nowIso = new Date().toISOString()
 
       // Update activity
@@ -504,11 +811,16 @@ function saarthiReducer(state: SaarthiState, action: Action): SaarthiState {
     }
 
     case 'UPDATE_SETTINGS': {
+      if (validateUpdateSettings(state, action.payload)) return state
       return {
         ...state,
         settings: {
           ...state.settings,
           ...action.payload,
+          schoolName:
+            action.payload.schoolName !== undefined
+              ? action.payload.schoolName.trim()
+              : state.settings.schoolName,
         },
       }
     }
@@ -552,11 +864,12 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
       verificationStatus: VerificationStatus
       notes?: string
     },
-  ) => {
-    dispatch({
-      type: 'RECORD_DROPOUT',
-      payload: { studentId, ...data },
-    })
+  ): ActionResult => {
+    const payload = { studentId, ...data }
+    const error = validateRecordDropout(state, payload)
+    if (error) return { success: false, error }
+    dispatch({ type: 'RECORD_DROPOUT', payload })
+    return { success: true }
   }
 
   const updateDropoutReason = (
@@ -567,16 +880,18 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
       verificationStatus: VerificationStatus
       notes?: string
     },
-  ) => {
-    dispatch({
-      type: 'UPDATE_DROPOUT_REASON',
-      payload: { studentId, dropoutRecordId, ...data },
-    })
+  ): ActionResult => {
+    const payload = { studentId, dropoutRecordId, ...data }
+    const error = validateUpdateDropoutReason(state, payload)
+    if (error) return { success: false, error }
+    dispatch({ type: 'UPDATE_DROPOUT_REASON', payload })
+    return { success: true }
   }
 
   const recordFollowUp = (
     studentId: string,
     data: {
+      promptedBy: FollowUpPrompt
       dropoutRecordId?: string
       date: string
       responsibleStaff: string
@@ -584,11 +899,12 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
       outcome: FollowUpOutcome
       notes?: string
     },
-  ) => {
-    dispatch({
-      type: 'RECORD_FOLLOW_UP',
-      payload: { studentId, ...data },
-    })
+  ): ActionResult => {
+    const payload = { studentId, ...data }
+    const error = validateRecordFollowUp(state, payload)
+    if (error) return { success: false, error }
+    dispatch({ type: 'RECORD_FOLLOW_UP', payload })
+    return { success: true }
   }
 
   const recordReEnrolment = (
@@ -597,24 +913,11 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
       reEnrolmentDate: string
       notes?: string
     },
-  ): { success: boolean; error?: string } => {
-    const student = state.students.find((s) => s.id === studentId)
-    if (!student) return { success: false, error: 'Student not found.' }
-
-    if (student.dropouts.length > 0) {
-      const latestDropout = student.dropouts[student.dropouts.length - 1]
-      if (!isValidReEnrolmentDate(data.reEnrolmentDate, latestDropout.dropoutDate)) {
-        return {
-          success: false,
-          error: `Re-enrolment date (${data.reEnrolmentDate}) must be on or after the dropout date (${latestDropout.dropoutDate}).`,
-        }
-      }
-    }
-
-    dispatch({
-      type: 'RECORD_RE_ENROLMENT',
-      payload: { studentId, ...data },
-    })
+  ): ActionResult => {
+    const payload = { studentId, ...data }
+    const error = validateRecordReEnrolment(state, payload)
+    if (error) return { success: false, error }
+    dispatch({ type: 'RECORD_RE_ENROLMENT', payload })
     return { success: true }
   }
 
@@ -628,13 +931,42 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
     })
   }
 
+  const recordLeave = (
+    data: Omit<LeaveRecord, 'id'>,
+  ): ActionResult => {
+    if (state.currentUser.category === 'volunteer') {
+      return { success: false, error: 'Educational volunteers cannot record staff leave.' }
+    }
+    const ownTeacher = resolveTeacherForUser(state.currentUser, state.teachers)
+    if (!isSchoolLead(state.currentUser) && ownTeacher?.id !== data.teacherId) {
+      return {
+        success: false,
+        error: 'Teachers may only log leave for their own record unless elevated as School Lead.',
+      }
+    }
+    if (!data.teacherId || !data.startDate || !data.endDate || !data.leaveType) {
+      return { success: false, error: 'Please provide teacher, leave type, start date, and end date.' }
+    }
+    if (data.startDate > data.endDate) {
+      return { success: false, error: 'Start date cannot be after end date.' }
+    }
+    dispatch({
+      type: 'RECORD_LEAVE',
+      payload: data,
+    })
+    return { success: true }
+  }
+
   const submitExternalActivity = (
     activity: Omit<ExternalActivity, 'id' | 'status' | 'submittedAt' | 'assignedTeacherIds'>,
-  ) => {
+  ): ActionResult => {
+    const error = validateSubmitExternalActivity(state, activity)
+    if (error) return { success: false, error }
     dispatch({
       type: 'SUBMIT_EXTERNAL_ACTIVITY',
       payload: activity,
     })
+    return { success: true }
   }
 
   const confirmTeacherAssignments = (
@@ -642,6 +974,10 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
     teacherIds: string[],
     overrideOptions?: { staffingReason?: string; conflictReason?: string },
   ): { success: boolean; warnings?: string[] } => {
+    const warnings = validateConfirmTeacherAssignments(state, activityId, teacherIds, overrideOptions)
+    if (warnings.length > 0) {
+      return { success: false, warnings }
+    }
     dispatch({
       type: 'CONFIRM_TEACHER_ASSIGNMENTS',
       payload: { activityId, teacherIds, overrideOptions },
@@ -649,11 +985,14 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
     return { success: true }
   }
 
-  const updateSettings = (newSettings: Partial<SchoolSettings>) => {
+  const updateSettings = (newSettings: Partial<SchoolSettings>): ActionResult => {
+    const error = validateUpdateSettings(state, newSettings)
+    if (error) return { success: false, error }
     dispatch({
       type: 'UPDATE_SETTINGS',
       payload: newSettings,
     })
+    return { success: true }
   }
 
   const value: SaarthiContextValue = {
@@ -665,6 +1004,7 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
     recordFollowUp,
     recordReEnrolment,
     recordTeacherAttendance,
+    recordLeave,
     submitExternalActivity,
     confirmTeacherAssignments,
     updateSettings,

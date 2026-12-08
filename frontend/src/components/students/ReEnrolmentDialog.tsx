@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { useSaarthi } from '@/context/useSaarthi'
 import type { Student } from '@/types/student'
-import { isValidReEnrolmentDate } from '@/lib/calculations'
+import { getChronologicallyLatestDropout, getTodayDateString, isValidReEnrolmentDate } from '@/lib/calculations'
 import {
   Dialog,
   DialogContent,
@@ -22,12 +22,10 @@ export interface ReEnrolmentDialogProps {
   onClose: () => void
 }
 
-const DEFAULT_TODAY_STR = '2024-11-24'
-
 export function ReEnrolmentDialog({ student, isOpen, onClose }: ReEnrolmentDialogProps) {
   const { currentUser, recordReEnrolment } = useSaarthi()
 
-  const [reEnrolmentDate, setReEnrolmentDate] = useState<string>(DEFAULT_TODAY_STR)
+  const [reEnrolmentDate, setReEnrolmentDate] = useState<string>(() => getTodayDateString())
   const [notes, setNotes] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
 
@@ -38,11 +36,8 @@ export function ReEnrolmentDialog({ student, isOpen, onClose }: ReEnrolmentDialo
     return null
   }
 
-  // Find latest dropout date for chronological validation
-  const latestDropout =
-    student.dropouts.length > 0
-      ? student.dropouts[student.dropouts.length - 1]
-      : null
+  // Latest dropout by date, not by the order records were stored
+  const latestDropout = getChronologicallyLatestDropout(student.dropouts)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -55,7 +50,7 @@ export function ReEnrolmentDialog({ student, isOpen, onClose }: ReEnrolmentDialo
     // Chronological validation check (spec FR-051 & edge cases)
     if (latestDropout && !isValidReEnrolmentDate(reEnrolmentDate, latestDropout.dropoutDate)) {
       setError(
-        `Invalid chronological date: Re-enrolment date (${reEnrolmentDate}) cannot precede the latest recorded dropout date (${latestDropout.dropoutDate}).`,
+        `Re-enrolment date (${reEnrolmentDate}) must be after the latest dropout date (${latestDropout.dropoutDate}).`,
       )
       return
     }

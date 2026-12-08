@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
+import { getTodayDateString } from '@/lib/calculations'
 import { AlertCircle, UserX, Calendar, FileText } from 'lucide-react'
 
 export interface DropoutDialogProps {
@@ -21,8 +22,6 @@ export interface DropoutDialogProps {
   isOpen: boolean
   onClose: () => void
 }
-
-const DEFAULT_TODAY_STR = '2024-11-24'
 
 export const DROPOUT_REASONS: { value: DropoutReasonCategory; label: string }[] = [
   { value: 'unknown', label: 'Unknown (Pending Initial Inquiry)' },
@@ -49,7 +48,7 @@ export const VERIFICATION_STATUSES: { value: VerificationStatus; label: string }
 export function DropoutDialog({ student, isOpen, onClose }: DropoutDialogProps) {
   const { currentUser, recordDropout } = useSaarthi()
 
-  const [dropoutDate, setDropoutDate] = useState<string>(DEFAULT_TODAY_STR)
+  const [dropoutDate, setDropoutDate] = useState<string>(() => getTodayDateString())
   const [reasonCategory, setReasonCategory] = useState<DropoutReasonCategory>('unknown')
   const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>('reported')
   const [notes, setNotes] = useState<string>('')
@@ -75,12 +74,16 @@ export function DropoutDialog({ student, isOpen, onClose }: DropoutDialogProps) 
       return
     }
 
-    recordDropout(student.id, {
+    const result = recordDropout(student.id, {
       dropoutDate,
       reasonCategory,
       verificationStatus,
       notes: notes.trim() || undefined,
     })
+    if (!result.success) {
+      setError(result.error)
+      return
+    }
 
     // Reset and close
     setError(null)
@@ -106,7 +109,7 @@ export function DropoutDialog({ student, isOpen, onClose }: DropoutDialogProps) 
           <div className="flex items-start gap-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-xs text-[var(--color-muted)] leading-relaxed">
             <AlertCircle className="size-4 text-[var(--color-accent)] shrink-0 mt-0.5" />
             <span>
-              This changes the student status from Enrolled to Dropped-out and initializes an immutable audit log. An explicit reason category is mandatory (FR-033).
+              This changes the student status from Enrolled to Dropped-out. The reason you select is stored as the original record. Later changes by a School Lead are kept as a separate audit history. A reason is never guessed.
             </span>
           </div>
 

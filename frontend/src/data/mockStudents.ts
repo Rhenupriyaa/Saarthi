@@ -36,7 +36,7 @@ export const mockStudents: Student[] = [
       }],
     }],
     followUps: [{
-      id: 'fu1', studentId: 's4', dropoutRecordId: 'do1', date: '2024-10-22',
+      id: 'fu1', studentId: 's4', promptedBy: 'dropout', dropoutRecordId: 'do1', date: '2024-10-22',
       responsibleStaff: 'Ms. Kavitha Nair', actionTaken: 'Home visit and counselling with family',
       outcome: 'contacted-rejoining', notes: 'Family willing if school provides support materials.',
     }],

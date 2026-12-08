@@ -23,10 +23,10 @@ export interface SaarthiContextState {
   // Actions
   switchUserContext: (userId: string) => void; // Switches active mock user (Teacher, Lead Teacher, or Volunteer)
   recordStudentAttendance: (date: string, records: Omit<StudentAttendanceEntry, 'id'>[], isLeadOverride?: boolean) => void;
-  recordDropout: (studentId: string, data: { dropoutDate: string; reasonCategory: DropoutReasonCategory; verificationStatus: VerificationStatus; notes?: string }) => void;
-  updateDropoutReason: (studentId: string, dropoutRecordId: string, data: { reasonCategory: DropoutReasonCategory; verificationStatus: VerificationStatus; notes?: string }) => void;
-  recordFollowUp: (studentId: string, data: { dropoutRecordId?: string; date: string; responsibleStaff: string; actionTaken: string; outcome: FollowUpOutcome; notes?: string }) => void;
-  recordReEnrolment: (studentId: string, data: { reEnrolmentDate: string; notes?: string }) => void;
+  recordDropout: (studentId: string, data: { dropoutDate: string; reasonCategory: DropoutReasonCategory; verificationStatus: VerificationStatus; notes?: string }) => { success: boolean; error?: string };
+  updateDropoutReason: (studentId: string, dropoutRecordId: string, data: { reasonCategory: DropoutReasonCategory; verificationStatus: VerificationStatus; notes?: string }) => { success: boolean; error?: string };
+  recordFollowUp: (studentId: string, data: { promptedBy: 'dropout' | 'irregular-attendance'; dropoutRecordId?: string; date: string; responsibleStaff: string; actionTaken: string; outcome: FollowUpOutcome; notes?: string }) => { success: boolean; error?: string };
+  recordReEnrolment: (studentId: string, data: { reEnrolmentDate: string; notes?: string }) => { success: boolean; error?: string };
   recordTeacherAttendance: (date: string, records: Omit<TeacherAttendanceEntry, 'id'>[]) => void;
   submitExternalActivity: (activity: Omit<ExternalActivity, 'id' | 'status' | 'submittedAt' | 'assignedTeacherIds'>) => void;
   confirmTeacherAssignments: (activityId: string, teacherIds: string[], overrideOptions?: { staffingReason?: string; conflictReason?: string }) => { success: boolean; warnings?: string[] };

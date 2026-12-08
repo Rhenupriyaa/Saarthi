@@ -76,8 +76,8 @@ export function Header({ onToggleSidebar, isSidebarOpen, className }: HeaderProp
         className,
       )}
     >
-      {/* ─── Left: Mobile Menu & Platform Branding ─── */}
-      <div className="flex items-center gap-3">
+      {/* ─── Left: Mobile & Tablet Menu + Platform Branding ─── */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         {onToggleSidebar && (
           <Button
             type="button"
@@ -86,28 +86,28 @@ export function Header({ onToggleSidebar, isSidebarOpen, className }: HeaderProp
             onClick={onToggleSidebar}
             aria-label={isSidebarOpen ? 'Close navigation sidebar' : 'Open navigation sidebar'}
             aria-expanded={isSidebarOpen}
-            className="md:hidden text-[var(--color-text)] hover:bg-[var(--color-primary-light)]"
+            className="lg:hidden shrink-0 text-[var(--color-text)] hover:bg-[var(--color-primary-light)]"
           >
-            <Menu className="size-5" />
+            <Menu className="size-5" aria-hidden="true" />
           </Button>
         )}
 
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-[var(--color-primary)] text-white shadow-xs">
-            <GraduationCap className="size-5" aria-hidden="true" />
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+          <div className="flex size-8 sm:size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary)] text-white shadow-xs">
+            <GraduationCap className="size-4 sm:size-5" aria-hidden="true" />
           </div>
 
-          <div className="flex flex-col">
+          <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="text-base font-bold tracking-tight text-[var(--color-primary)]">
+              <span className="text-sm sm:text-base font-bold tracking-tight text-[var(--color-primary)]">
                 Saarthi
               </span>
-              <span className="hidden sm:inline-block text-xs font-medium text-[var(--color-muted)]">
+              <span className="hidden md:inline-block text-xs font-medium text-[var(--color-muted)]">
                 • School Support & Coordination
               </span>
             </div>
             <span
-              className="text-xs text-[var(--color-text)] truncate max-w-[180px] sm:max-w-[320px] lg:max-w-md font-medium"
+              className="text-[11px] sm:text-xs text-[var(--color-text)] truncate max-w-[105px] sm:max-w-[260px] lg:max-w-md font-medium"
               title={settings.schoolName}
             >
               {settings.schoolName}
@@ -117,7 +117,7 @@ export function Header({ onToggleSidebar, isSidebarOpen, className }: HeaderProp
       </div>
 
       {/* ─── Right: Role Status & Profile Selector ─── */}
-      <div className="flex items-center gap-3 sm:gap-4">
+      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
         {/* Attendance alert pill (teachers & leads only) */}
         {!isVolunteer && attendanceAlertCount > 0 && (
           <div
@@ -172,7 +172,7 @@ export function Header({ onToggleSidebar, isSidebarOpen, className }: HeaderProp
               aria-label="Switch active user profile"
               value={currentUser.id}
               onChange={handleUserChange}
-              className="h-9 max-w-[190px] sm:max-w-[280px] rounded-lg border border-[var(--color-border)] bg-white px-2.5 py-1 text-xs sm:text-sm font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+              className="h-9 max-w-[130px] sm:max-w-[260px] rounded-lg border border-[var(--color-border)] bg-white px-2 sm:px-2.5 py-1 text-xs sm:text-sm font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
             >
               {MOCK_USERS.map((user) => (
                 <option key={user.id} value={user.id}>

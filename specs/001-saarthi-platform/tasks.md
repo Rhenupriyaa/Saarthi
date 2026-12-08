@@ -63,12 +63,12 @@
 **Independent Test**: Record a dropout for an enrolled student, update the reason category verifying the audit entry, log a follow-up action, and record a re-enrolment verifying that previous dropout records remain intact (`quickstart.md` Scenario 2).
 
 - [x] T022 [US2] Implement Record Dropout modal with mandatory reason category and verification status dropdowns in `frontend/src/components/students/DropoutDialog.tsx` (cites `data-model.md` `DropoutRecord.reasonCategory`, `DropoutRecord.verificationStatus`, `spec.md` FR-030, FR-031, FR-032, FR-033)
-- [ ] T023 [US2] Implement Update Dropout Reason & Verification modal with change notes and previous value capture in `frontend/src/components/students/UpdateDropoutReasonDialog.tsx` (cites `data-model.md` `ReasonAuditEntry`, `spec.md` FR-034)
-- [ ] T024 [US2] Implement Record Follow-up modal with responsible staff and action/outcome fields in `frontend/src/components/students/FollowUpDialog.tsx` (cites `data-model.md` `FollowUpRecord`, `spec.md` FR-040, FR-041)
-- [ ] T025 [US2] Implement school-wide pending follow-up queue list in `frontend/src/components/students/FollowUpQueue.tsx` (cites `spec.md` FR-043)
-- [ ] T026 [US2] Implement Record Re-enrolment modal with chronological date validation in `frontend/src/components/students/ReEnrolmentDialog.tsx` (cites `data-model.md` `ReEnrolmentRecord`, `spec.md` FR-050, FR-051)
-- [ ] T027 [US2] Implement comprehensive Student Profile view displaying unified chronological timeline of attendance highlights, dropout cycles, reason audit entries, follow-ups, and re-enrolments in `frontend/src/components/students/StudentProfile.tsx` (cites `spec.md` FR-012, FR-042, FR-052, FR-053, SC-004)
-- [ ] T028 [US2] Verify build and lint for student dropout & re-enrolment workflows (`tsc -b && vite build`)
+- [x] T023 [US2] Implement Update Dropout Reason & Verification modal with change notes and previous value capture in `frontend/src/components/students/UpdateDropoutReasonDialog.tsx` (cites `data-model.md` `ReasonAuditEntry`, `spec.md` FR-034)
+- [x] T024 [US2] Implement Record Follow-up modal with responsible staff and action/outcome fields in `frontend/src/components/students/FollowUpDialog.tsx` (cites `data-model.md` `FollowUpRecord`, `spec.md` FR-040, FR-041)
+- [x] T025 [US2] Implement school-wide pending follow-up queue list in `frontend/src/components/students/FollowUpQueue.tsx` (cites `spec.md` FR-043)
+- [x] T026 [US2] Implement Record Re-enrolment modal with chronological date validation in `frontend/src/components/students/ReEnrolmentDialog.tsx` (cites `data-model.md` `ReEnrolmentRecord`, `spec.md` FR-050, FR-051)
+- [x] T027 [US2] Implement comprehensive Student Profile view displaying unified chronological timeline of attendance highlights, dropout cycles, reason audit entries, follow-ups, and re-enrolments in `frontend/src/components/students/StudentProfile.tsx` (cites `spec.md` FR-012, FR-042, FR-052, FR-053, SC-004)
+- [x] T028 [US2] Verify build and lint for student dropout & re-enrolment workflows (`tsc -b && vite build`)
 
 **Checkpoint**: User Stories 1 and 2 work seamlessly together. Full student welfare lifecycle is operational.
 
@@ -80,12 +80,12 @@
 
 **Independent Test**: View daily teacher attendance, select teachers for an external duty that drops headcount below minimum, verify staffing warning dialog triggers, and confirm assignment by entering a recorded override reason (`quickstart.md` Scenario 3).
 
-- [ ] T029 [US3] Implement Teacher Directory listing teachers, subjects, and current on-site availability badges in `frontend/src/components/teachers/TeacherList.tsx` (cites `spec.md` FR-060, FR-061)
-- [ ] T030 [US3] Implement Daily Teacher Attendance grid with Present, External Duty, On Leave, Absent statuses in `frontend/src/components/teachers/TeacherAttendanceSheet.tsx` (cites `spec.md` FR-070, FR-071, FR-072)
-- [ ] T031 [US3] Implement Teacher Leave logging modal in `frontend/src/components/teachers/LeaveDialog.tsx` (cites `data-model.md` `LeaveRecord`, `spec.md` FR-080, FR-081)
-- [ ] T032 [US3] Implement on-site teacher headcount calculator widget displaying current available staff vs minimum threshold in `frontend/src/components/teachers/StaffingMeter.tsx` (cites `spec.md` FR-120, FR-121)
-- [ ] T033 [US3] Implement assignment confirmation modal with live headcount recalculation, staffing warning, scheduling conflict detection, and mandatory override reason prompt in `frontend/src/components/teachers/AssignmentConfirmation.tsx` (cites `data-model.md` `TeacherAssignment`, `spec.md` FR-100, FR-101, FR-102, FR-103, FR-104, FR-105, FR-106)
-- [ ] T034 [US3] Verify build and lint for teacher attendance & assignment confirmation workflows (`tsc -b && vite build`)
+- [x] T029 [US3] Implement Teacher Directory listing teachers, subjects, and current on-site availability badges in `frontend/src/components/teachers/TeacherList.tsx` (cites `spec.md` FR-060, FR-061)
+- [x] T030 [US3] Implement Daily Teacher Attendance grid with Present, External Duty, On Leave, Absent statuses in `frontend/src/components/teachers/TeacherAttendanceSheet.tsx` (cites `spec.md` FR-070, FR-071, FR-072)
+- [x] T031 [US3] Implement Teacher Leave logging modal in `frontend/src/components/teachers/LeaveDialog.tsx` (cites `data-model.md` `LeaveRecord`, `spec.md` FR-080, FR-081)
+- [x] T032 [US3] Implement on-site teacher headcount calculator widget displaying current available staff vs minimum threshold in `frontend/src/components/teachers/StaffingMeter.tsx` (cites `spec.md` FR-120, FR-121)
+- [x] T033 [US3] Implement assignment confirmation modal with live headcount recalculation, staffing warning, scheduling conflict detection, and mandatory override reason prompt in `frontend/src/components/teachers/AssignmentConfirmation.tsx` (cites `data-model.md` `TeacherAssignment`, `spec.md` FR-100, FR-101, FR-102, FR-103, FR-104, FR-105, FR-106)
+- [x] T034 [US3] Verify build and lint for teacher attendance & assignment confirmation workflows (`tsc -b && vite build`)
 
 **Checkpoint**: Teacher attendance and duty coordination are fully operational with active staffing safety guards.
 
@@ -97,10 +97,10 @@
 
 **Independent Test**: Log in as Volunteer, submit an external activity, verify activity appears as "Submitted", confirm inability to assign teachers, and verify student directory and individual profiles are completely inaccessible (`quickstart.md` Scenario 4).
 
-- [ ] T035 [US4] Implement Volunteer external activity announcement submission form in `frontend/src/components/teachers/ActivitySubmissionDialog.tsx` (cites `data-model.md` `ExternalActivity`, `spec.md` FR-090, FR-091, FR-092)
-- [ ] T036 [US4] Implement external activities list view with status filters (Submitted / Confirmed) and view-only permissions for volunteers in `frontend/src/components/teachers/ExternalActivityList.tsx` (cites `spec.md` FR-091, FR-100)
-- [ ] T037 [US4] Implement strict privacy guard: suppress individual student routes, searches, and components when current user is a volunteer in `frontend/src/components/layout/AppShell.tsx` and `frontend/src/components/students/StudentList.tsx` (cites `spec.md` FR-004, SC-007, Constitution Principle VIII)
-- [ ] T038 [US4] Verify build and lint for volunteer submission & privacy protection (`tsc -b && vite build`)
+- [x] T035 [US4] Implement Volunteer external activity announcement submission form in `frontend/src/components/teachers/ActivitySubmissionDialog.tsx` (cites `data-model.md` `ExternalActivity`, `spec.md` FR-090, FR-091, FR-092)
+- [x] T036 [US4] Implement external activities list view with status filters (Submitted / Confirmed) and view-only permissions for volunteers in `frontend/src/components/teachers/ExternalActivityList.tsx` (cites `spec.md` FR-091, FR-100)
+- [x] T037 [US4] Implement strict privacy guard: suppress individual student routes, searches, and components when current user is a volunteer in `frontend/src/components/layout/AppShell.tsx` and `frontend/src/components/students/StudentList.tsx` (cites `spec.md` FR-004, SC-007, Constitution Principle VIII)
+- [x] T038 [US4] Verify build and lint for volunteer submission & privacy protection (`tsc -b && vite build`)
 
 **Checkpoint**: Volunteers can coordinate initiatives while student privacy is completely safeguarded.
 
@@ -112,9 +112,9 @@
 
 **Independent Test**: Check the calendar view as a teacher, filter by month/status, and verify confirmed assignments appear with teacher rosters.
 
-- [ ] T039 [US5] Implement interactive shared activity calendar displaying confirmed activities, dates, locations, and confirmed teachers in `frontend/src/components/teachers/ActivityCalendar.tsx` (cites `spec.md` FR-110, FR-111)
-- [ ] T040 [US5] Implement personal attendance and assigned duties summary tab on teacher view in `frontend/src/components/teachers/TeacherProfile.tsx` (cites `spec.md` FR-003, FR-071)
-- [ ] T041 [US5] Verify build and lint for calendar and teacher personal views (`tsc -b && vite build`)
+- [x] T039 [US5] Implement interactive shared activity calendar displaying confirmed activities, dates, locations, and confirmed teachers in `frontend/src/components/teachers/ActivityCalendar.tsx` (cites `spec.md` FR-110, FR-111)
+- [x] T040 [US5] Implement personal attendance and assigned duties summary tab on teacher view in `frontend/src/components/teachers/TeacherProfile.tsx` (cites `spec.md` FR-003, FR-071)
+- [x] T041 [US5] Verify build and lint for calendar and teacher personal views (`tsc -b && vite build`)
 
 **Checkpoint**: Shared calendar and teacher schedule transparency active.
 
@@ -126,12 +126,12 @@
 
 **Independent Test**: Open the dashboard across all three roles, verify that lead sees full metrics and alerts, volunteer sees only aggregates, reports filter correctly by date range, and changing settings updates the headcount threshold.
 
-- [ ] T042 [US6] Implement Unified Overview Dashboard with on-site teacher headcount meter, irregular attendance alert feed, active dropouts, and upcoming activities in `frontend/src/components/dashboard/OverviewDashboard.tsx` (cites `spec.md` FR-131, SC-002)
-- [ ] T043 [US6] Implement Volunteer aggregate metrics dashboard view (total students, overall attendance %, active initiatives, no PII) in `frontend/src/components/dashboard/VolunteerOverview.tsx` (cites `spec.md` FR-004, FR-131)
-- [ ] T044 [US6] Implement Student Analytics Reports with dropout reason distribution (Recharts bar/pie) and attendance trends in `frontend/src/components/reports/StudentReports.tsx` (cites `spec.md` FR-140, FR-142, FR-143)
-- [ ] T045 [US6] Implement Teacher Availability Reports with duty frequencies and leave summaries in `frontend/src/components/reports/TeacherReports.tsx` (cites `spec.md` FR-141, FR-142)
-- [ ] T046 [US6] Implement School Settings view allowing Authorised School Lead to configure minimum on-site headcount and absence alert parameters in `frontend/src/components/settings/SettingsView.tsx` (cites `spec.md` FR-007, FR-121)
-- [ ] T047 [US6] Integrate all views and route switching in `frontend/src/App.tsx` and verify build (`tsc -b && vite build`)
+- [x] T042 [US6] Implement Unified Overview Dashboard with on-site teacher headcount meter, irregular attendance alert feed, active dropouts, and upcoming activities in `frontend/src/components/dashboard/OverviewDashboard.tsx` (cites `spec.md` FR-131, SC-002)
+- [x] T043 [US6] Implement Volunteer aggregate metrics dashboard view (total students, overall attendance %, active initiatives, no PII) in `frontend/src/components/dashboard/VolunteerOverview.tsx` (cites `spec.md` FR-004, FR-131)
+- [x] T044 [US6] Implement Student Analytics Reports with dropout reason distribution (Recharts bar/pie) and attendance trends in `frontend/src/components/reports/StudentReports.tsx` (cites `spec.md` FR-140, FR-142, FR-143)
+- [x] T045 [US6] Implement Teacher Availability Reports with duty frequencies and leave summaries in `frontend/src/components/reports/TeacherReports.tsx` (cites `spec.md` FR-141, FR-142)
+- [x] T046 [US6] Implement School Settings view allowing Authorised School Lead to configure minimum on-site headcount and absence alert parameters in `frontend/src/components/settings/SettingsView.tsx` (cites `spec.md` FR-007, FR-121)
+- [x] T047 [US6] Integrate all views and route switching in `frontend/src/App.tsx` and verify build (`tsc -b && vite build`)
 
 **Checkpoint**: Complete unified platform with dashboard, reports, and settings operational.
 
@@ -141,11 +141,11 @@
 
 **Purpose**: Accessibility checks (WCAG AA), responsive layout verification across mobile/tablet/desktop, and final quality gates.
 
-- [ ] T048 [P] Perform accessibility audit ensuring logical tab order, visible focus rings, and explicit `aria-label`s on all buttons and modals in `frontend/src/components/` (cites Constitution Principle VII, SC-009, SC-010)
-- [ ] T049 [P] Perform responsive layout audit verifying zero content clipping on viewports down to 360px in `frontend/src/components/layout/` (cites `spec.md` SC-008)
-- [ ] T050 [P] Audit mock data and codebase ensuring strictly zero real PII or secrets exist (cites Constitution Principle VIII, SC-011)
+- [x] T048 [P] Perform accessibility audit ensuring logical tab order, visible focus rings, and explicit `aria-label`s on all buttons and modals in `frontend/src/components/` (cites Constitution Principle VII, SC-009, SC-010)
+- [x] T049 [P] Perform responsive layout audit verifying zero content clipping on viewports down to 360px in `frontend/src/components/layout/` (cites `spec.md` SC-008)
+- [x] T050 [P] Audit mock data and codebase ensuring strictly zero real PII or secrets exist (cites Constitution Principle VIII, SC-011)
 - [ ] T051 Run full validation check against `quickstart.md` scenarios 1 through 4
-- [ ] T052 Execute production build (`cmd /c "cd frontend && npm run build"`) and linting (`cmd /c "cd frontend && npm run lint"`) to verify zero errors
+- [x] T052 Execute production build (`cmd /c "cd frontend && npm run build"`) and linting (`cmd /c "cd frontend && npm run lint"`) to verify zero errors
 
 ---
 

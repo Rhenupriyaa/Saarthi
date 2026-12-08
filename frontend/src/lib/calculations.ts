@@ -1,10 +1,39 @@
 // Calculation utilities — Saarthi
 // Cites: spec.md FR-022, FR-023, FR-120, FR-121
 
-import { subDays, isWithinInterval, parseISO, isBefore } from 'date-fns'
+import { subDays, isWithinInterval, parseISO, isAfter, eachDayOfInterval, format } from 'date-fns'
+
+/**
+ * Returns today's local calendar date as YYYY-MM-DD (no UTC shift).
+ */
+export function getTodayDateString(): string {
+  return format(new Date(), 'yyyy-MM-dd')
+}
+
+/**
+ * Returns the first day of the current local month.
+ */
+export function getCurrentMonthStartDate(): Date {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth(), 1)
+}
 import type { StudentAttendanceEntry } from '@/types/student'
 import type { SchoolSettings, StaffingCalculation } from '@/types/common'
 import type { TeacherAttendanceEntry, LeaveRecord, TeacherAssignment } from '@/types/teacher'
+
+/**
+ * Matches an active UserContext (e.g. 'u-lead' / 'u-teacher') to their Teacher directory record.
+ */
+export function resolveTeacherForUser<T extends { id: string; name: string }>(
+  user: { id: string; name: string; category: string },
+  teachers: T[],
+): T | null {
+  if (user.category !== 'teacher') return null
+  const lowerName = user.name.toLowerCase()
+  return (
+    teachers.find((t) => t.id === user.id || t.name.toLowerCase() === lowerName) ?? null
+  )
+}
 
 // ─── Student Absence Alert ───────────────────────────────────────────────────
 
@@ -189,12 +218,32 @@ export function detectTeacherConflict(
       try {
         const eStart = parseISO(existing.startDate)
         const eEnd = parseISO(existing.endDate)
-        // Overlaps when proposed starts before existing ends AND proposed ends after existing starts
-        return isBefore(pStart, eEnd) && isBefore(eStart, pEnd)
+        // Overlaps when proposed starts on/before existing ends AND existing starts on/before proposed ends
+        return !isAfter(pStart, eEnd) && !isAfter(eStart, pEnd)
       } catch {
         return false
       }
     })
+}
+
+/**
+ * Enumerates YYYY-MM-DD strings across [startDate, endDate], safely capped at 90 days.
+ */
+export function getActivityDateRange(startDate: string, endDate: string): string[] {
+  try {
+    const start = parseISO(startDate)
+    const end = parseISO(endDate)
+    if (isAfter(start, end)) return [startDate]
+    const days = eachDayOfInterval({ start, end }).slice(0, 90)
+    return days.map((d) => {
+      const y = d.getFullYear()
+      const m = String(d.getMonth() + 1).padStart(2, '0')
+      const day = String(d.getDate()).padStart(2, '0')
+      return `${y}-${m}-${day}`
+    })
+  } catch {
+    return [startDate]
+  }
 }
 
 // ─── Re-enrolment date validation ────────────────────────────────────────────
@@ -207,10 +256,23 @@ export function isValidReEnrolmentDate(
   reEnrolmentDate: string,
   lastDropoutDate: string | undefined,
 ): boolean {
-  if (!lastDropoutDate) return true
+  if (!lastDropoutDate) return false
   try {
     return parseISO(reEnrolmentDate) > parseISO(lastDropoutDate)
   } catch {
     return false
   }
+}
+
+/**
+ * The dropout with the latest dropoutDate.
+ * Date order is used, not the position of the record in the array. (spec FR-051)
+ */
+export function getChronologicallyLatestDropout<T extends { dropoutDate: string }>(
+  records: T[],
+): T | null {
+  if (records.length === 0) return null
+  return records.reduce((latest, record) =>
+    record.dropoutDate > latest.dropoutDate ? record : latest,
+  )
 }

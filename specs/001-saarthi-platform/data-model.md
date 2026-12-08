@@ -73,10 +73,13 @@ export interface DropoutRecord {
   auditHistory: ReasonAuditEntry[];
 }
 
+export type FollowUpPrompt = 'dropout' | 'irregular-attendance';
+
 export interface FollowUpRecord {
   id: string;
   studentId: string;
-  dropoutRecordId?: string; // Links to specific dropout event if applicable
+  dropoutRecordId?: string; // Set only when promptedBy is 'dropout'. Never inferred.
+  promptedBy?: FollowUpPrompt; // Dropout event or irregular-attendance alert chosen by staff
   date: string; // YYYY-MM-DD
   responsibleStaff: string;
   actionTaken: string;

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import type { StudentAttendanceStatus, StudentAttendanceEntry } from '@/types/student'
+import { getTodayDateString } from '@/lib/calculations'
 import {
   Save,
   CheckCircle2,
@@ -18,8 +19,6 @@ import {
   ShieldAlert,
 } from 'lucide-react'
 import { cn } from 'cn'
-
-const DEFAULT_TODAY_STR = '2024-11-24'
 
 export interface AttendanceSheetProps {
   initialClass?: string
@@ -68,14 +67,15 @@ export function AttendanceSheet({
     return availableClasses[0] || '8-A'
   }, [selectedClassInput, availableClasses])
 
+  const todayStr = getTodayDateString()
   const [selectedDate, setSelectedDate] = useState<string>(
-    initialDate || DEFAULT_TODAY_STR,
+    initialDate || todayStr,
   )
 
   // Temporal analysis (spec FR-024)
-  const isSameDay = selectedDate === DEFAULT_TODAY_STR
-  const isPastDate = selectedDate < DEFAULT_TODAY_STR
-  const isFutureDate = selectedDate > DEFAULT_TODAY_STR
+  const isSameDay = selectedDate === todayStr
+  const isPastDate = selectedDate < todayStr
+  const isFutureDate = selectedDate > todayStr
 
   // Feedback banner state
   const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(null)
@@ -96,14 +96,26 @@ export function AttendanceSheet({
   // User edits in this editing session
   const [userEdits, setUserEdits] = useState<Record<string, StudentAttendanceStatus>>({})
 
-  // Merge existing records with active draft user edits
+  const classStudentIds = useMemo(
+    () => new Set(classStudents.map((s) => s.id)),
+    [classStudents],
+  )
+
+  // Merge existing records with active draft user edits, strictly scoped to active classStudents
   const draftStatuses = useMemo(() => {
     const existingMap: Record<string, StudentAttendanceStatus> = {}
     for (const entry of existingDateEntries) {
-      existingMap[entry.studentId] = entry.status
+      if (classStudentIds.has(entry.studentId)) {
+        existingMap[entry.studentId] = entry.status
+      }
     }
-    return { ...existingMap, ...userEdits }
-  }, [existingDateEntries, userEdits])
+    for (const [studentId, status] of Object.entries(userEdits)) {
+      if (classStudentIds.has(studentId)) {
+        existingMap[studentId] = status
+      }
+    }
+    return existingMap
+  }, [existingDateEntries, userEdits, classStudentIds])
 
   const handleClassChange = (newClass: string) => {
     setSelectedClassInput(newClass)
@@ -180,6 +192,7 @@ export function AttendanceSheet({
 
     const isHistoricalApproval = isPastDate && isLead
     recordStudentAttendance(selectedDate, records, isHistoricalApproval)
+    setUserEdits({})
     setSaveSuccessMessage(
       `Attendance saved for ${records.length} students in Class ${selectedClass} on ${selectedDate}${
         isHistoricalApproval ? ' (Lead Approved Historical Update)' : ''

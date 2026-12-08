@@ -125,11 +125,11 @@ export function SidebarNav({
     },
   ]
 
-  // Filter items based on user role permissions (FR-132, SC-007)
+  // Filter items based on user role permissions (FR-061, FR-132, SC-007)
   const allowedNavItems = allNavItems.filter((item) => {
-    // Volunteers see only Overview, External Duties, and Activity Calendar
+    // Volunteers see Overview, Teacher Directory (aggregate faculty list per FR-061), External Duties, and Activity Calendar
     if (isVolunteer) {
-      return ['overview', 'external-duties', 'calendar'].includes(item.id)
+      return ['overview', 'teachers', 'external-duties', 'calendar'].includes(item.id)
     }
 
     // School Lead has access to everything

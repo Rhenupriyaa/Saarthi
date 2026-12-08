@@ -29,6 +29,9 @@ export type FollowUpOutcome =
   | 'unreachable'
   | 'resolved'
 
+/** What prompted a follow-up. Staff choose this; it is never inferred. */
+export type FollowUpPrompt = 'dropout' | 'irregular-attendance'
+
 export interface ReasonAuditEntry {
   id: string
   previousReason: DropoutReasonCategory
@@ -54,7 +57,10 @@ export interface DropoutRecord {
 export interface FollowUpRecord {
   id: string
   studentId: string
+  /** Present only when promptedBy is 'dropout'. Never filled in automatically. */
   dropoutRecordId?: string
+  /** The dropout event or irregular-attendance alert this follow-up responds to. */
+  promptedBy?: FollowUpPrompt
   date: string // YYYY-MM-DD
   responsibleStaff: string
   actionTaken: string

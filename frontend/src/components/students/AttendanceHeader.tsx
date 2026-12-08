@@ -2,6 +2,7 @@
 // Cites: spec.md FR-020, Constitution Principle II & VII
 
 import { Calendar, Users, CheckCircle, XCircle, Clock, AlertCircle } from 'lucide-react'
+import { getTodayDateString } from '@/lib/calculations'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { cn } from 'cn'
@@ -22,8 +23,6 @@ export interface AttendanceHeaderProps {
   className?: string
 }
 
-const DEFAULT_TODAY_STR = '2024-11-24'
-
 export function AttendanceHeader({
   selectedClass,
   onClassChange,
@@ -39,7 +38,8 @@ export function AttendanceHeader({
   onMarkAllPresent,
   className,
 }: AttendanceHeaderProps) {
-  const isToday = selectedDate === DEFAULT_TODAY_STR
+  const todayStr = getTodayDateString()
+  const isToday = selectedDate === todayStr
 
   return (
     <div
@@ -100,7 +100,7 @@ export function AttendanceHeader({
             {!isToday && (
               <button
                 type="button"
-                onClick={() => onDateChange(DEFAULT_TODAY_STR)}
+                onClick={() => onDateChange(todayStr)}
                 className="text-xs text-[var(--color-primary)] hover:underline font-semibold"
               >
                 Reset to Today

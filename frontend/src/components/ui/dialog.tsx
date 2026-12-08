@@ -44,7 +44,7 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Popup
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2',
+          'fixed left-1/2 top-1/2 z-50 w-full max-w-[calc(100vw-1.5rem)] sm:max-w-lg -translate-x-1/2 -translate-y-1/2',
           'rounded-xl border border-[var(--color-border)] bg-white p-6 shadow-xl',
           'data-[open]:animate-in data-[closed]:animate-out',
           'data-[closed]:fade-out-0 data-[open]:fade-in-0',

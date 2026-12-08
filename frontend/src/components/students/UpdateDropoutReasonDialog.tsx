@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { DROPOUT_REASONS, VERIFICATION_STATUSES } from '@/components/students/DropoutDialog'
-import { History, FileText, ArrowRight, ShieldCheck } from 'lucide-react'
+import { History, FileText, ShieldCheck } from 'lucide-react'
 
 export interface UpdateDropoutReasonDialogProps {
   student: Student | null
@@ -71,11 +71,15 @@ export function UpdateDropoutReasonDialog({
       return
     }
 
-    updateDropoutReason(student.id, dropoutRecord.id, {
+    const result = updateDropoutReason(student.id, dropoutRecord.id, {
       reasonCategory: newReason,
       verificationStatus: newVerification,
       notes: changeNotes.trim(),
     })
+    if (!result.success) {
+      setError(result.error)
+      return
+    }
 
     setError(null)
     onClose()

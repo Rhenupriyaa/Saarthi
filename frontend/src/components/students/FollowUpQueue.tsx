@@ -15,8 +15,6 @@ import { FOLLOW_UP_OUTCOMES } from '@/components/students/FollowUpDialog'
 import {
   PhoneCall,
   Search,
-  Calendar,
-  User,
   CheckCircle2,
   Clock,
   AlertTriangle,
@@ -257,8 +255,15 @@ export function FollowUpQueue({ onSelectStudent, className }: FollowUpQueueProps
                       {followUp.responsibleStaff}
                     </td>
 
-                    <td className="py-3.5 px-4 text-xs text-[var(--color-text)] max-w-xs truncate" title={followUp.actionTaken}>
-                      {followUp.actionTaken}
+                    <td className="py-3.5 px-4 text-xs text-[var(--color-text)] max-w-xs" title={followUp.actionTaken}>
+                      <span className="block truncate">{followUp.actionTaken}</span>
+                      <span className="block text-[11px] text-[var(--color-muted)] mt-0.5">
+                        {followUp.promptedBy === 'irregular-attendance'
+                          ? 'Irregular attendance alert'
+                          : followUp.dropoutRecordId
+                            ? `Dropout ${student.dropouts.find((dropout) => dropout.id === followUp.dropoutRecordId)?.dropoutDate ?? ''}`.trim()
+                            : 'No prompt recorded'}
+                      </span>
                     </td>
 
                     <td className="py-3.5 px-4">

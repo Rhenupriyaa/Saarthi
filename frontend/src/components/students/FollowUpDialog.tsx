@@ -1,9 +1,10 @@
 // Saarthi Record Follow-Up Modal Dialog (T024)
 // Cites: spec.md FR-040, FR-041, data-model.md FollowUpRecord, Constitution Principle II & VIII
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSaarthi } from '@/context/useSaarthi'
 import type { Student, FollowUpOutcome } from '@/types/student'
+import { calculateStudentAbsenceAlert, getTodayDateString } from '@/lib/calculations'
 import {
   Dialog,
   DialogContent,
@@ -15,7 +16,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { PhoneCall, Calendar, UserCheck, CheckCircle2 } from 'lucide-react'
+import { PhoneCall, Calendar, CheckCircle2 } from 'lucide-react'
+import { DROPOUT_REASONS } from '@/components/students/DropoutDialog'
 
 export interface FollowUpDialogProps {
   student: Student | null
@@ -23,8 +25,6 @@ export interface FollowUpDialogProps {
   isOpen: boolean
   onClose: () => void
 }
-
-const DEFAULT_TODAY_STR = '2024-11-24'
 
 export const FOLLOW_UP_OUTCOMES: { value: FollowUpOutcome; label: string }[] = [
   { value: 'pending', label: 'Pending (In Progress / Scheduled)' },
@@ -40,14 +40,56 @@ export function FollowUpDialog({
   isOpen,
   onClose,
 }: FollowUpDialogProps) {
-  const { currentUser, recordFollowUp } = useSaarthi()
+  const { currentUser, recordFollowUp, studentAttendance, settings } = useSaarthi()
 
-  const [date, setDate] = useState<string>(DEFAULT_TODAY_STR)
+  const [date, setDate] = useState<string>(() => getTodayDateString())
   const [responsibleStaff, setResponsibleStaff] = useState<string>(currentUser.name)
   const [actionTaken, setActionTaken] = useState<string>('')
   const [outcome, setOutcome] = useState<FollowUpOutcome>('pending')
   const [notes, setNotes] = useState<string>('')
+  const [association, setAssociation] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
+
+  const hasIrregularAlert = useMemo(() => {
+    if (!student) return false
+    const entries = Object.values(studentAttendance).flat()
+    return calculateStudentAbsenceAlert(student.id, entries, settings).hasAlert
+  }, [student, studentAttendance, settings])
+
+  const associationOptions = useMemo(() => {
+    if (!student) return []
+    const dropoutOptions = student.dropouts.map((dropout) => {
+      const reasonLabel =
+        DROPOUT_REASONS.find((reason) => reason.value === dropout.reasonCategory)?.label ||
+        dropout.reasonCategory
+      return {
+        value: `dropout:${dropout.id}`,
+        label: `Dropout on ${dropout.dropoutDate} (${reasonLabel})`,
+      }
+    })
+    if (hasIrregularAlert) {
+      dropoutOptions.push({
+        value: 'irregular-attendance',
+        label: 'Irregular attendance alert',
+      })
+    }
+    return dropoutOptions
+  }, [student, hasIrregularAlert])
+
+  useEffect(() => {
+    if (!isOpen) return
+    setDate(getTodayDateString())
+    setResponsibleStaff(currentUser.name)
+    setActionTaken('')
+    setOutcome('pending')
+    setNotes('')
+    setError(null)
+    const preset =
+      dropoutRecordId && student?.dropouts.some((dropout) => dropout.id === dropoutRecordId)
+        ? `dropout:${dropoutRecordId}`
+        : ''
+    setAssociation(preset)
+  }, [isOpen, dropoutRecordId, student, currentUser.name])
 
   if (!student) return null
 
@@ -67,14 +109,27 @@ export function FollowUpDialog({
       return
     }
 
-    recordFollowUp(student.id, {
-      dropoutRecordId,
+    if (!association) {
+      setError('Choose the dropout or irregular-attendance alert this follow-up is about. It is not attached automatically.')
+      return
+    }
+
+    const promptedBy = association === 'irregular-attendance' ? 'irregular-attendance' : 'dropout'
+    const linkedDropoutId = promptedBy === 'dropout' ? association.slice('dropout:'.length) : undefined
+
+    const result = recordFollowUp(student.id, {
+      promptedBy,
+      dropoutRecordId: linkedDropoutId,
       date,
       responsibleStaff: responsibleStaff.trim(),
       actionTaken: actionTaken.trim(),
       outcome,
       notes: notes.trim() || undefined,
     })
+    if (!result.success) {
+      setError(result.error)
+      return
+    }
 
     // Reset and close
     setError(null)
@@ -101,6 +156,21 @@ export function FollowUpDialog({
             <p className="text-xs text-[var(--color-error)] font-medium" role="alert">
               {error}
             </p>
+          )}
+
+          {associationOptions.length === 0 ? (
+            <p className="text-xs text-[var(--color-error)]" role="alert">
+              There is no dropout record and no active irregular-attendance alert to attach this follow-up to.
+            </p>
+          ) : (
+            <Select
+              id="follow-up-association"
+              label="This follow-up responds to:"
+              required
+              value={association}
+              onChange={(e) => setAssociation(e.target.value)}
+              options={[{ value: '', label: 'Select a dropout or attendance alert' }, ...associationOptions]}
+            />
           )}
 
           {/* Follow-up Date */}
