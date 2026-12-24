@@ -210,7 +210,9 @@ By default, Vite serves the frontend at `http://localhost:5173`.
 
 ## 14. Contributors
 
-- **Team Member 1** – *[Role / Contribution]*
-- **Team Member 2** – *[Role / Contribution]*
-- **Team Member 3** – *[Role / Contribution]*
-- **Team Member 4** – *[Role / Contribution]*
+## 14. Contributors
+
+- **Rhenupriyaa** – Technical Lead: Frontend, backend integration, database and authentication.
+- **Kumari Sakshi** – Research: Problem identification, literature survey and project objectives.
+- **Mahek Amber** – Module Development: Student management, attendance and teacher coordination modules.
+- **Samruddhi Prakash** – System Design & Testing: System architecture, flowchart, testing and documentation.
