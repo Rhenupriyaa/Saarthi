@@ -5,24 +5,24 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from 'cn'
 
 const badgeVariants = cva(
-  'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors',
+  'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors duration-150',
   {
     variants: {
       variant: {
         default:
-          'border-transparent bg-[var(--color-primary)] text-white',
+          'border-[var(--color-primary)]/25 bg-[var(--color-primary-light)] text-[var(--color-primary-dark)]',
         risk:
-          'border-transparent bg-[var(--color-error)] text-white',
+          'border-[var(--color-error)]/25 bg-[#F9E8E7] text-[#8E2A25]',
         success:
-          'border-transparent bg-[var(--color-success)] text-white',
+          'border-[var(--color-success)]/25 bg-[#E7F0EA] text-[#2F5239]',
         info:
-          'border-transparent bg-[var(--color-info)] text-white',
+          'border-[var(--color-info)]/25 bg-[#EBF1F7] text-[#355678]',
         warning:
-          'border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-text)]',
+          'border-[var(--color-accent)]/30 bg-[#FBF3E4] text-[#8A5A16]',
         muted:
-          'border-[var(--color-border)] bg-transparent text-[var(--color-muted)]',
+          'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-muted)]',
         outline:
-          'border-[var(--color-primary)] bg-transparent text-[var(--color-primary)]',
+          'border-[var(--color-primary)]/40 bg-transparent text-[var(--color-primary-dark)]',
       },
     },
     defaultVariants: { variant: 'default' },

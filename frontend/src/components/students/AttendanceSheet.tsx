@@ -79,6 +79,8 @@ export function AttendanceSheet({
 
   // Feedback banner state
   const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(null)
+  const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
 
   // Filter students enrolled in the active class
   const classStudents = useMemo(() => {
@@ -176,8 +178,8 @@ export function AttendanceSheet({
   }
 
   // Save attendance
-  const handleSaveAttendance = () => {
-    if (!canEdit || classStudents.length === 0) return
+  const handleSaveAttendance = async () => {
+    if (!canEdit || classStudents.length === 0 || isSaving) return
 
     const records: Omit<StudentAttendanceEntry, 'id'>[] = classStudents
       .filter((student) => Boolean(draftStatuses[student.id]))
@@ -190,8 +192,19 @@ export function AttendanceSheet({
 
     if (records.length === 0) return
 
+    setIsSaving(true)
+    setSaveErrorMessage(null)
+    setSaveSuccessMessage(null)
+
     const isHistoricalApproval = isPastDate && isLead
-    recordStudentAttendance(selectedDate, records, isHistoricalApproval)
+    const result = await recordStudentAttendance(selectedDate, records, isHistoricalApproval)
+    setIsSaving(false)
+
+    if (!result.success) {
+      setSaveErrorMessage(result.error || 'Failed to save attendance.')
+      return
+    }
+
     setUserEdits({})
     setSaveSuccessMessage(
       `Attendance saved for ${records.length} students in Class ${selectedClass} on ${selectedDate}${
@@ -270,6 +283,14 @@ export function AttendanceSheet({
         <div className="flex items-center gap-3 rounded-xl border border-[var(--color-success)] bg-[var(--color-success)]/10 p-4 text-xs sm:text-sm text-[var(--color-success)]">
           <CheckCircle2 className="size-5 shrink-0" />
           <span>{saveSuccessMessage}</span>
+        </div>
+      )}
+
+      {/* ─── Error Feedback Banner ─── */}
+      {saveErrorMessage && (
+        <div className="flex items-center gap-3 rounded-xl border border-[var(--color-danger)] bg-[var(--color-danger)]/10 p-4 text-xs sm:text-sm text-[var(--color-danger)]">
+          <AlertTriangle className="size-5 shrink-0" />
+          <span>{saveErrorMessage}</span>
         </div>
       )}
 

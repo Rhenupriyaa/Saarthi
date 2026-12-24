@@ -2,7 +2,43 @@
 // Conforms to ui-contracts.md, spec.md, and constitution.md
 // Pure React 19 + TypeScript, zero external state libraries.
 
-import { createContext, useContext, useReducer, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
+import {
+  ApiError,
+  clearAuthToken,
+  fetchActivityReports,
+  fetchCurrentUser,
+  fetchExternalDuties,
+  fetchOverview,
+  fetchSchoolSettings,
+  fetchSchoolTeacherAttendance,
+  fetchStudents,
+  fetchTeachers,
+  getAuthToken,
+  loginWithEmailPassword,
+  patchActivityReport,
+  patchDropoutReason,
+  patchSchoolSettings,
+  patchStudent,
+  patchTeacher,
+  patchTeacherAssignedClasses,
+  patchTeacherLeadStatus,
+  postActivityReport,
+  postActivityReportReview,
+  postDropout,
+  postExternalDuty,
+  postExternalDutyAssignments,
+  postExternalDutyCancel,
+  postExternalDutyPublish,
+  postFollowUp,
+  postReEnrolment,
+  postStudent,
+  postStudentAttendance,
+  postTeacher,
+  postTeacherAttendance,
+  postTeacherLeave,
+  type PublicUser,
+} from '@/lib/api'
 import type {
   Student,
   StudentAttendanceEntry,
@@ -129,13 +165,24 @@ export interface SaarthiState {
   settings: SchoolSettings
 }
 
+export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated'
+export type DataStatus = 'idle' | 'loading' | 'ready' | 'error'
+
 export interface SaarthiContextValue extends SaarthiState {
+  authStatus: AuthStatus
+  authError: string | null
+  authenticatedUser: PublicUser | null
+  dataStatus: DataStatus
+  dataError: string | null
+  refreshData: () => Promise<void>
+  login: (email: string, password: string) => Promise<ActionResult>
+  logout: () => void
   switchUserContext: (userId: string) => void
   recordStudentAttendance: (
     date: string,
     records: Omit<StudentAttendanceEntry, 'id'>[],
     isLeadOverride?: boolean,
-  ) => void
+  ) => Promise<ActionResult>
   recordDropout: (
     studentId: string,
     data: {
@@ -176,7 +223,7 @@ export interface SaarthiContextValue extends SaarthiState {
   recordTeacherAttendance: (
     date: string,
     records: Omit<TeacherAttendanceEntry, 'id'>[],
-  ) => void
+  ) => Promise<ActionResult>
   recordLeave: (
     data: Omit<LeaveRecord, 'id'>,
   ) => ActionResult
@@ -189,6 +236,17 @@ export interface SaarthiContextValue extends SaarthiState {
     overrideOptions?: { staffingReason?: string; conflictReason?: string },
   ) => { success: boolean; warnings?: string[] }
   updateSettings: (newSettings: Partial<SchoolSettings>) => ActionResult
+  createStudent: (data: Parameters<typeof postStudent>[0]) => Promise<ActionResult>
+  updateStudent: (studentId: string, data: Parameters<typeof patchStudent>[1]) => Promise<ActionResult>
+  createTeacher: (data: Parameters<typeof postTeacher>[0]) => Promise<ActionResult>
+  updateTeacher: (teacherId: string, data: Parameters<typeof patchTeacher>[1]) => Promise<ActionResult>
+  updateTeacherAssignedClasses: (teacherId: string, assignedClasses: string[]) => Promise<ActionResult>
+  updateTeacherLeadStatus: (teacherId: string, isAuthorisedSchoolLead: boolean) => Promise<ActionResult>
+  createActivityReport: (data: Parameters<typeof postActivityReport>[0]) => Promise<ActionResult>
+  updateActivityReport: (id: string, data: Parameters<typeof patchActivityReport>[1]) => Promise<ActionResult>
+  reviewActivityReport: (id: string, data: Parameters<typeof postActivityReportReview>[1]) => Promise<ActionResult>
+  publishExternalDuty: (id: string) => Promise<ActionResult>
+  cancelExternalDuty: (id: string) => Promise<ActionResult>
 }
 
 // ─── Action Types ─────────────────────────────────────────────────────────────
@@ -268,6 +326,8 @@ type Action =
     }
   }
   | { type: 'UPDATE_SETTINGS'; payload: Partial<SchoolSettings> }
+  | { type: 'SET_AUTHENTICATED_USER'; payload: PublicUser }
+  | { type: 'HYDRATE_FROM_API'; payload: Partial<SaarthiState> }
 
 // ─── Initial State ────────────────────────────────────────────────────────────
 
@@ -825,6 +885,32 @@ function saarthiReducer(state: SaarthiState, action: Action): SaarthiState {
       }
     }
 
+    case 'SET_AUTHENTICATED_USER': {
+      const user = action.payload
+      const mappedUser: UserContext = {
+        id: user.id,
+        name: user.name,
+        category: user.role,
+        isAuthorisedSchoolLead: user.isAuthorisedSchoolLead,
+        assignedClasses: user.teacherProfile?.assignedClasses ?? [],
+      }
+      return {
+        ...state,
+        currentUser: mappedUser,
+        settings: {
+          ...state.settings,
+          schoolName: user.school.name || state.settings.schoolName,
+        },
+      }
+    }
+
+    case 'HYDRATE_FROM_API': {
+      return {
+        ...state,
+        ...action.payload,
+      }
+    }
+
     default:
       return state
   }
@@ -840,20 +926,251 @@ export interface SaarthiProviderProps {
 
 export function SaarthiProvider({ children }: SaarthiProviderProps) {
   const [state, dispatch] = useReducer(saarthiReducer, initialState)
+  const [authStatus, setAuthStatus] = useState<AuthStatus>(() =>
+    getAuthToken() ? 'loading' : 'unauthenticated',
+  )
+  const [authError, setAuthError] = useState<string | null>(null)
+  const [authenticatedUser, setAuthenticatedUser] = useState<PublicUser | null>(null)
+  const [dataStatus, setDataStatus] = useState<DataStatus>('idle')
+  const [dataError, setDataError] = useState<string | null>(null)
+  const hydrationSeqRef = useRef(0)
+
+  const hydrateFromBackend = useCallback(async (user: PublicUser) => {
+    const seq = ++hydrationSeqRef.current
+    setDataStatus('loading')
+    setDataError(null)
+    const todayStr = getTodayDateString()
+
+    try {
+      const isVolunteer = user.role === 'volunteer'
+      const isLead = user.role === 'teacher' && user.isAuthorisedSchoolLead
+
+      const [
+        _overview,
+        teachersRes,
+        dutiesRes,
+        _reportsRes,
+        studentsRes,
+        settingsRes,
+        teacherAttRes,
+      ] = await Promise.all([
+        fetchOverview().catch(() => null),
+        !isVolunteer ? fetchTeachers().catch(() => null) : Promise.resolve(null),
+        fetchExternalDuties().catch(() => null),
+        fetchActivityReports().catch(() => null),
+        !isVolunteer ? fetchStudents().catch(() => null) : Promise.resolve(null),
+        isLead ? fetchSchoolSettings().catch(() => null) : Promise.resolve(null),
+        isLead ? fetchSchoolTeacherAttendance(todayStr).catch(() => null) : Promise.resolve(null),
+      ])
+
+      if (seq !== hydrationSeqRef.current) return
+
+      const patch: Partial<SaarthiState> = {}
+
+      if (teachersRes?.teachers && Array.isArray(teachersRes.teachers)) {
+        patch.teachers = teachersRes.teachers.map((t) => ({
+          id: String(t.id ?? ''),
+          teacherId: String(t.teacherCode ?? t.teacherId ?? ''),
+          name: String(t.name ?? ''),
+          subjects: Array.isArray(t.subjects) ? t.subjects.map(String) : [],
+          isSchoolLead: Boolean(t.isAuthorisedSchoolLead ?? t.isSchoolLead),
+          assignedClasses: Array.isArray(t.assignedClasses) ? t.assignedClasses.map(String) : [],
+          contactNumber: String(t.contactNumber ?? ''),
+          email: String(t.email ?? ''),
+        }))
+      }
+
+      if (dutiesRes?.activities && Array.isArray(dutiesRes.activities)) {
+        patch.activities = dutiesRes.activities.map((a) => ({
+          id: String(a.id ?? ''),
+          title: String(a.title ?? ''),
+          organisingInstitution: String(a.organisingInstitution ?? ''),
+          purpose: String(a.purpose ?? ''),
+          location: String(a.location ?? ''),
+          startDate: String(a.startDate ?? '').slice(0, 10),
+          endDate: String(a.endDate ?? '').slice(0, 10),
+          status: (String(a.status ?? 'submitted').toLowerCase() as ExternalActivity['status']),
+          submittedBy: String(a.submittedByName ?? a.submittedBy ?? ''),
+          submittedAt: String(a.submittedAt ?? ''),
+          assignedTeacherIds: Array.isArray(a.assignedTeacherIds)
+            ? a.assignedTeacherIds.map(String)
+            : [],
+        }))
+      }
+
+      if (!isVolunteer && studentsRes?.students && Array.isArray(studentsRes.students)) {
+        patch.students = studentsRes.students.map((s) => ({
+          id: String(s.id ?? ''),
+          studentId: String(s.studentCode ?? s.studentId ?? ''),
+          name: String(s.name ?? ''),
+          class: String(s.className ?? s.class ?? ''),
+          section: String(s.section ?? ''),
+          gender: (String(s.gender ?? 'Other') as Student['gender']),
+          dob: String(s.dob ?? '').slice(0, 10),
+          guardianName: String(s.guardianName ?? ''),
+          contactNumber: String(s.contactNumber ?? ''),
+          enrolmentStatus: (
+            String(s.enrolmentStatus ?? 'enrolled')
+              .toLowerCase()
+              .replace('_', '-') as Student['enrolmentStatus']
+          ),
+          dropouts: Array.isArray(s.dropouts) ? (s.dropouts as Student['dropouts']) : [],
+          followUps: Array.isArray(s.followUps) ? (s.followUps as Student['followUps']) : [],
+          reEnrolments: Array.isArray(s.reEnrolments)
+            ? (s.reEnrolments as Student['reEnrolments'])
+            : [],
+        }))
+      }
+
+      if (isLead && settingsRes?.settings) {
+        patch.settings = settingsRes.settings
+      }
+
+      if (isLead && teacherAttRes?.entries && Array.isArray(teacherAttRes.entries)) {
+        patch.teacherAttendance = {
+          [todayStr]: teacherAttRes.entries.map((e) => ({
+            id: String(e.id ?? ''),
+            teacherId: String(e.teacherId ?? ''),
+            date: String(e.date ?? todayStr).slice(0, 10),
+            status: (
+              String(e.status ?? 'present')
+                .toLowerCase()
+                .replace('_', '-') as TeacherAttendanceEntry['status']
+            ),
+            recordedBy: String(e.recordedByName ?? e.recordedBy ?? user.name),
+          })),
+        }
+      }
+
+      dispatch({ type: 'HYDRATE_FROM_API', payload: patch })
+      setDataStatus('ready')
+    } catch (err) {
+      if (seq !== hydrationSeqRef.current) return
+      setDataStatus('error')
+      setDataError(err instanceof Error ? err.message : 'Failed to load school data')
+    }
+  }, [])
+
+  const refreshData = useCallback(async () => {
+    if (!authenticatedUser) return
+    await hydrateFromBackend(authenticatedUser)
+  }, [authenticatedUser, hydrateFromBackend])
+
+  useEffect(() => {
+    const token = getAuthToken()
+    if (!token) {
+      return
+    }
+
+    let cancelled = false
+    fetchCurrentUser()
+      .then((user) => {
+        if (cancelled) return
+        setAuthenticatedUser(user)
+        dispatch({ type: 'SET_AUTHENTICATED_USER', payload: user })
+        setAuthError(null)
+        setAuthStatus('authenticated')
+        void hydrateFromBackend(user)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        clearAuthToken()
+        setAuthenticatedUser(null)
+        setAuthStatus('unauthenticated')
+        if (err instanceof ApiError && err.status !== 401) {
+          setAuthError(err.message)
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const login = async (email: string, password: string): Promise<ActionResult> => {
+    setAuthError(null)
+    try {
+      const response = await loginWithEmailPassword(email, password)
+      setAuthenticatedUser(response.user)
+      dispatch({ type: 'SET_AUTHENTICATED_USER', payload: response.user })
+      setAuthStatus('authenticated')
+      void hydrateFromBackend(response.user)
+      return { success: true }
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Unable to sign in. Please try again.'
+      setAuthError(message)
+      return { success: false, error: message }
+    }
+  }
+
+  const logout = () => {
+    hydrationSeqRef.current += 1
+    clearAuthToken()
+    setAuthenticatedUser(null)
+    setAuthError(null)
+    setDataStatus('idle')
+    setDataError(null)
+    setAuthStatus('unauthenticated')
+  }
 
   const switchUserContext = (userId: string) => {
+    if (authenticatedUser || getAuthToken()) {
+      return
+    }
     dispatch({ type: 'SWITCH_USER', payload: { userId } })
   }
 
-  const recordStudentAttendance = (
+  const runBackendMutation = async (
+    fn: () => Promise<unknown>,
+    onSuccessLocal?: () => void,
+  ): Promise<ActionResult> => {
+    setDataError(null)
+    try {
+      await fn()
+      onSuccessLocal?.()
+      await refreshData()
+      return { success: true }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Request failed'
+      setDataError(message)
+      return { success: false, error: message }
+    }
+  }
+
+  const recordStudentAttendance = async (
     date: string,
     records: Omit<StudentAttendanceEntry, 'id'>[],
     isLeadOverride?: boolean,
-  ) => {
-    dispatch({
-      type: 'RECORD_STUDENT_ATTENDANCE',
-      payload: { date, records, isLeadOverride },
-    })
+  ): Promise<ActionResult> => {
+    if (state.currentUser.category === 'volunteer') {
+      return { success: false, error: 'Volunteers cannot record student attendance.' }
+    }
+    const existingIds = new Set(
+      (state.studentAttendance[date] || []).map((entry) => entry.studentId),
+    )
+    const localUpdate = () =>
+      dispatch({
+        type: 'RECORD_STUDENT_ATTENDANCE',
+        payload: { date, records, isLeadOverride },
+      })
+    if (!authenticatedUser) {
+      localUpdate()
+      return { success: true }
+    }
+    return runBackendMutation(
+      () =>
+        postStudentAttendance({
+          date,
+          records: records.map((r) => ({
+            studentId: r.studentId,
+            status: r.status,
+            isExisting: existingIds.has(r.studentId),
+          })),
+          isLeadOverride,
+        }),
+      localUpdate,
+    )
   }
 
   const recordDropout = (
@@ -868,7 +1185,12 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
     const payload = { studentId, ...data }
     const error = validateRecordDropout(state, payload)
     if (error) return { success: false, error }
-    dispatch({ type: 'RECORD_DROPOUT', payload })
+    const localUpdate = () => dispatch({ type: 'RECORD_DROPOUT', payload })
+    if (!authenticatedUser) {
+      localUpdate()
+      return { success: true }
+    }
+    void runBackendMutation(() => postDropout(studentId, data), localUpdate)
     return { success: true }
   }
 
@@ -884,7 +1206,15 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
     const payload = { studentId, dropoutRecordId, ...data }
     const error = validateUpdateDropoutReason(state, payload)
     if (error) return { success: false, error }
-    dispatch({ type: 'UPDATE_DROPOUT_REASON', payload })
+    const localUpdate = () => dispatch({ type: 'UPDATE_DROPOUT_REASON', payload })
+    if (!authenticatedUser) {
+      localUpdate()
+      return { success: true }
+    }
+    void runBackendMutation(
+      () => patchDropoutReason(studentId, dropoutRecordId, data),
+      localUpdate,
+    )
     return { success: true }
   }
 
@@ -903,7 +1233,12 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
     const payload = { studentId, ...data }
     const error = validateRecordFollowUp(state, payload)
     if (error) return { success: false, error }
-    dispatch({ type: 'RECORD_FOLLOW_UP', payload })
+    const localUpdate = () => dispatch({ type: 'RECORD_FOLLOW_UP', payload })
+    if (!authenticatedUser) {
+      localUpdate()
+      return { success: true }
+    }
+    void runBackendMutation(() => postFollowUp(studentId, data), localUpdate)
     return { success: true }
   }
 
@@ -917,18 +1252,46 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
     const payload = { studentId, ...data }
     const error = validateRecordReEnrolment(state, payload)
     if (error) return { success: false, error }
-    dispatch({ type: 'RECORD_RE_ENROLMENT', payload })
+    const localUpdate = () => dispatch({ type: 'RECORD_RE_ENROLMENT', payload })
+    if (!authenticatedUser) {
+      localUpdate()
+      return { success: true }
+    }
+    void runBackendMutation(() => postReEnrolment(studentId, data), localUpdate)
     return { success: true }
   }
 
-  const recordTeacherAttendance = (
+  const recordTeacherAttendance = async (
     date: string,
     records: Omit<TeacherAttendanceEntry, 'id'>[],
-  ) => {
-    dispatch({
-      type: 'RECORD_TEACHER_ATTENDANCE',
-      payload: { date, records },
-    })
+  ): Promise<ActionResult> => {
+    if (state.currentUser.category === 'volunteer') {
+      return { success: false, error: 'Volunteers cannot record teacher attendance.' }
+    }
+    const existingIds = new Set(
+      (state.teacherAttendance[date] || []).map((entry) => entry.teacherId),
+    )
+    const localUpdate = () =>
+      dispatch({
+        type: 'RECORD_TEACHER_ATTENDANCE',
+        payload: { date, records },
+      })
+    if (!authenticatedUser) {
+      localUpdate()
+      return { success: true }
+    }
+    return runBackendMutation(
+      () =>
+        postTeacherAttendance({
+          date,
+          records: records.map((r) => ({
+            teacherId: r.teacherId,
+            status: r.status,
+            isExisting: existingIds.has(r.teacherId),
+          })),
+        }),
+      localUpdate,
+    )
   }
 
   const recordLeave = (
@@ -950,10 +1313,25 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
     if (data.startDate > data.endDate) {
       return { success: false, error: 'Start date cannot be after end date.' }
     }
-    dispatch({
-      type: 'RECORD_LEAVE',
-      payload: data,
-    })
+    const localUpdate = () =>
+      dispatch({
+        type: 'RECORD_LEAVE',
+        payload: data,
+      })
+    if (!authenticatedUser) {
+      localUpdate()
+      return { success: true }
+    }
+    void runBackendMutation(
+      () =>
+        postTeacherLeave(data.teacherId, {
+          startDate: data.startDate,
+          endDate: data.endDate,
+          leaveType: data.leaveType,
+          reason: data.reason,
+        }),
+      localUpdate,
+    )
     return { success: true }
   }
 
@@ -962,10 +1340,27 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
   ): ActionResult => {
     const error = validateSubmitExternalActivity(state, activity)
     if (error) return { success: false, error }
-    dispatch({
-      type: 'SUBMIT_EXTERNAL_ACTIVITY',
-      payload: activity,
-    })
+    const localUpdate = () =>
+      dispatch({
+        type: 'SUBMIT_EXTERNAL_ACTIVITY',
+        payload: activity,
+      })
+    if (!authenticatedUser) {
+      localUpdate()
+      return { success: true }
+    }
+    void runBackendMutation(
+      () =>
+        postExternalDuty({
+          title: activity.title,
+          organisingInstitution: activity.organisingInstitution,
+          purpose: activity.purpose,
+          location: activity.location,
+          startDate: activity.startDate,
+          endDate: activity.endDate,
+        }),
+      localUpdate,
+    )
     return { success: true }
   }
 
@@ -978,25 +1373,148 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
     if (warnings.length > 0) {
       return { success: false, warnings }
     }
-    dispatch({
-      type: 'CONFIRM_TEACHER_ASSIGNMENTS',
-      payload: { activityId, teacherIds, overrideOptions },
-    })
+    const localUpdate = () =>
+      dispatch({
+        type: 'CONFIRM_TEACHER_ASSIGNMENTS',
+        payload: { activityId, teacherIds, overrideOptions },
+      })
+    if (!authenticatedUser) {
+      localUpdate()
+      return { success: true }
+    }
+    void runBackendMutation(
+      () =>
+        postExternalDutyAssignments(activityId, {
+          teacherIds,
+          staffingOverrideReason: overrideOptions?.staffingReason,
+          conflictOverrideReason: overrideOptions?.conflictReason,
+        }),
+      localUpdate,
+    )
     return { success: true }
   }
 
   const updateSettings = (newSettings: Partial<SchoolSettings>): ActionResult => {
     const error = validateUpdateSettings(state, newSettings)
     if (error) return { success: false, error }
-    dispatch({
-      type: 'UPDATE_SETTINGS',
-      payload: newSettings,
-    })
+    const localUpdate = () =>
+      dispatch({
+        type: 'UPDATE_SETTINGS',
+        payload: newSettings,
+      })
+    if (!authenticatedUser) {
+      localUpdate()
+      return { success: true }
+    }
+    void runBackendMutation(() => patchSchoolSettings(newSettings), localUpdate)
     return { success: true }
+  }
+
+  const createStudent = async (
+    data: Parameters<typeof postStudent>[0],
+  ): Promise<ActionResult> => {
+    if (state.currentUser.category === 'volunteer') {
+      return { success: false, error: 'Volunteers cannot create student records.' }
+    }
+    return runBackendMutation(() => postStudent(data))
+  }
+
+  const updateStudent = async (
+    studentId: string,
+    data: Parameters<typeof patchStudent>[1],
+  ): Promise<ActionResult> => {
+    if (state.currentUser.category === 'volunteer') {
+      return { success: false, error: 'Volunteers cannot update student records.' }
+    }
+    return runBackendMutation(() => patchStudent(studentId, data))
+  }
+
+  const createTeacher = async (
+    data: Parameters<typeof postTeacher>[0],
+  ): Promise<ActionResult> => {
+    if (!isSchoolLead(state.currentUser)) {
+      return { success: false, error: 'Only an Authorised School Lead can create teachers.' }
+    }
+    return runBackendMutation(() => postTeacher(data))
+  }
+
+  const updateTeacher = async (
+    teacherId: string,
+    data: Parameters<typeof patchTeacher>[1],
+  ): Promise<ActionResult> => {
+    if (!isSchoolLead(state.currentUser)) {
+      return { success: false, error: 'Only an Authorised School Lead can update teachers.' }
+    }
+    return runBackendMutation(() => patchTeacher(teacherId, data))
+  }
+
+  const updateTeacherAssignedClasses = async (
+    teacherId: string,
+    assignedClasses: string[],
+  ): Promise<ActionResult> => {
+    if (!isSchoolLead(state.currentUser)) {
+      return { success: false, error: 'Only an Authorised School Lead can update assigned classes.' }
+    }
+    return runBackendMutation(() => patchTeacherAssignedClasses(teacherId, assignedClasses))
+  }
+
+  const updateTeacherLeadStatus = async (
+    teacherId: string,
+    isAuthorisedSchoolLead: boolean,
+  ): Promise<ActionResult> => {
+    if (!isSchoolLead(state.currentUser)) {
+      return { success: false, error: 'Only an Authorised School Lead can update lead status.' }
+    }
+    return runBackendMutation(() => patchTeacherLeadStatus(teacherId, isAuthorisedSchoolLead))
+  }
+
+  const createActivityReport = async (
+    data: Parameters<typeof postActivityReport>[0],
+  ): Promise<ActionResult> => {
+    return runBackendMutation(() => postActivityReport(data))
+  }
+
+  const updateActivityReport = async (
+    id: string,
+    data: Parameters<typeof patchActivityReport>[1],
+  ): Promise<ActionResult> => {
+    return runBackendMutation(() => patchActivityReport(id, data))
+  }
+
+  const reviewActivityReport = async (
+    id: string,
+    data: Parameters<typeof postActivityReportReview>[1],
+  ): Promise<ActionResult> => {
+    if (!isSchoolLead(state.currentUser)) {
+      return { success: false, error: 'Only an Authorised School Lead can review activity reports.' }
+    }
+    return runBackendMutation(() => postActivityReportReview(id, data))
+  }
+
+  const publishExternalDuty = async (id: string): Promise<ActionResult> => {
+    if (!isSchoolLead(state.currentUser)) {
+      return { success: false, error: 'Only an Authorised School Lead can publish external duties.' }
+    }
+    return runBackendMutation(() => postExternalDutyPublish(id))
+  }
+
+  const cancelExternalDuty = async (id: string): Promise<ActionResult> => {
+    if (!isSchoolLead(state.currentUser)) {
+      return { success: false, error: 'Only an Authorised School Lead can cancel external duties.' }
+    }
+    return runBackendMutation(() => postExternalDutyCancel(id))
   }
 
   const value: SaarthiContextValue = {
     ...state,
+    authStatus,
+    authError,
+    authenticatedUser,
+    dataStatus,
+    dataError,
+    refreshData,
+    login,
+    logout,
     switchUserContext,
     recordStudentAttendance,
     recordDropout,
@@ -1008,6 +1526,17 @@ export function SaarthiProvider({ children }: SaarthiProviderProps) {
     submitExternalActivity,
     confirmTeacherAssignments,
     updateSettings,
+    createStudent,
+    updateStudent,
+    createTeacher,
+    updateTeacher,
+    updateTeacherAssignedClasses,
+    updateTeacherLeadStatus,
+    createActivityReport,
+    updateActivityReport,
+    reviewActivityReport,
+    publishExternalDuty,
+    cancelExternalDuty,
   }
 
   return <SaarthiContext.Provider value={value}>{children}</SaarthiContext.Provider>

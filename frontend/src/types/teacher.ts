@@ -56,6 +56,7 @@ export interface ExternalActivity {
 
 export interface Teacher {
   id: string
+  isActive?: boolean
   teacherId: string // e.g. "TCH-001"
   name: string
   subjects: string[]

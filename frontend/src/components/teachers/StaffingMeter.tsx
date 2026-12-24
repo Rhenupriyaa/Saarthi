@@ -37,25 +37,34 @@ export function StaffingMeter({
     return teacherAttendance[date] || []
   }, [teacherAttendance, date])
 
+  const activeTeachersCount = useMemo(
+    () => teachers.filter((t) => t.isActive !== false).length,
+    [teachers],
+  )
+
   const availability = useMemo(() => {
     return calculateTeacherAvailability(
       date,
-      teachers.length,
+      activeTeachersCount,
       attendanceEntries,
       leaves,
       assignments,
       activityDatesMap,
       settings,
     )
-  }, [date, teachers.length, attendanceEntries, leaves, assignments, activityDatesMap, settings])
+  }, [date, activeTeachersCount, attendanceEntries, leaves, assignments, activityDatesMap, settings])
 
   // If calculating with hypothetical additional teachers assigned to an external duty:
   const adjustedPresent = Math.max(0, availability.presentOnSite - additionalDutyTeacherCount)
-  const isTriggered = adjustedPresent < settings.minimumStaffingHeadcount
-  const deficit = Math.max(0, settings.minimumStaffingHeadcount - adjustedPresent)
+  const threshold = settings.minimumStaffingHeadcount
+  const isTriggered = threshold > 0 && adjustedPresent < threshold
+  const deficit = Math.max(0, threshold - adjustedPresent)
 
-  // Progress percentage
-  const percentOfThreshold = Math.min(100, Math.round((adjustedPresent / settings.minimumStaffingHeadcount) * 100))
+  // Progress percentage (handle threshold === 0 safely)
+  const percentOfThreshold =
+    threshold <= 0 ? 100 : Math.min(100, Math.round((adjustedPresent / threshold) * 100))
+  const isWarning = isTriggered && percentOfThreshold >= 70
+  const isCritical = isTriggered && !isWarning
 
   if (compact) {
     return (
@@ -118,7 +127,11 @@ export function StaffingMeter({
             <div
               className={cn(
                 'h-full transition-all duration-300',
-                isTriggered ? 'bg-[var(--color-error)]' : 'bg-[var(--color-success)]',
+                isCritical
+                  ? 'bg-[var(--color-error)]'
+                  : isWarning
+                    ? 'bg-[var(--color-warning)]'
+                    : 'bg-[var(--color-success)]',
               )}
               style={{ width: `${percentOfThreshold}%` }}
             />

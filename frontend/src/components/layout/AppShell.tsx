@@ -71,36 +71,39 @@ export function AppShell({
         isSidebarOpen={isMobileSidebarOpen}
       />
 
-      <div className="flex-1 flex overflow-hidden">
-        {/* ─── Desktop Persistent Sidebar ─── */}
-        <div className="hidden lg:flex shrink-0">
-          <SidebarNav
-            currentRoute={activeRoute}
-            onNavigate={handleNavigate}
-          />
-        </div>
+      <div className="flex-1 flex overflow-hidden relative">
+        {/* ─── Collapsible Left-Side Drawer (All Viewports) ─── */}
+        <div
+          className={cn(
+            'fixed inset-0 z-50 flex transition-opacity duration-150',
+            isMobileSidebarOpen
+              ? 'opacity-100 pointer-events-auto'
+              : 'opacity-0 pointer-events-none',
+          )}
+          onClick={() => setIsMobileSidebarOpen(false)}
+          aria-modal={isMobileSidebarOpen ? 'true' : undefined}
+          role={isMobileSidebarOpen ? 'dialog' : undefined}
+          aria-label="Navigation menu"
+          aria-hidden={!isMobileSidebarOpen}
+        >
+          {/* Backdrop */}
+          <div className="fixed inset-0 bg-black/30 lg:bg-black/15 transition-opacity duration-150" />
 
-        {/* ─── Mobile / Tablet Off-Canvas Sidebar Overlay ─── */}
-        {isMobileSidebarOpen && (
+          {/* Drawer Panel */}
           <div
-            className="fixed inset-0 z-50 flex lg:hidden bg-black/40 backdrop-blur-xs transition-opacity duration-200"
-            onClick={() => setIsMobileSidebarOpen(false)}
-            aria-modal="true"
-            role="dialog"
-            aria-label="Mobile navigation menu"
+            className={cn(
+              'relative z-10 w-60 max-w-[82vw] bg-[var(--color-bg)] h-full shadow-lg border-r border-[var(--color-border)] flex flex-col transition-transform duration-150 ease-out',
+              isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full',
+            )}
+            onClick={(e) => e.stopPropagation()}
           >
-            <div
-              className="relative w-64 max-w-[80vw] bg-white h-full shadow-2xl flex flex-col"
-              onClick={(e) => e.stopPropagation()} // Prevent closing when clicking inside sidebar
-            >
-              <SidebarNav
-                currentRoute={activeRoute}
-                onNavigate={handleNavigate}
-                onClose={() => setIsMobileSidebarOpen(false)}
-              />
-            </div>
+            <SidebarNav
+              currentRoute={activeRoute}
+              onNavigate={handleNavigate}
+              onClose={() => setIsMobileSidebarOpen(false)}
+            />
           </div>
-        )}
+        </div>
 
         {/* ─── Main Content Area ─── */}
         <main

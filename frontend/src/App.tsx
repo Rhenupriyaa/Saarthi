@@ -3,6 +3,8 @@
 
 import { useState } from 'react'
 import { SaarthiProvider } from '@/context/SaarthiContext'
+import { useSaarthi } from '@/context/useSaarthi'
+import { LoginView } from '@/components/auth/LoginView'
 import { AppShell } from '@/components/layout/AppShell'
 import { OverviewDashboard } from '@/components/dashboard/OverviewDashboard'
 import { AttendanceSheet } from '@/components/students/AttendanceSheet'
@@ -154,10 +156,31 @@ function MainApp() {
   )
 }
 
+function AuthGate() {
+  const { authStatus } = useSaarthi()
+
+  if (authStatus === 'loading') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[var(--color-bg)] px-4">
+        <div className="text-center space-y-2">
+          <p className="text-lg font-semibold text-[var(--color-primary-dark)]">Saarthi</p>
+          <p className="text-sm text-[var(--color-muted)]">Verifying your session...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (authStatus === 'unauthenticated') {
+    return <LoginView />
+  }
+
+  return <MainApp />
+}
+
 export default function App() {
   return (
     <SaarthiProvider>
-      <MainApp />
+      <AuthGate />
     </SaarthiProvider>
   )
 }

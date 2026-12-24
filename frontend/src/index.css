@@ -1,21 +1,24 @@
 @import "tailwindcss";
 
-/* ─── Saarthi Design System Tokens (Constitution Principle II) ─── */
+/* ─── Saarthi Design System Tokens (Sage & Warm Ivory) ─── */
 @theme {
-  --color-primary:    #2A5A8A;
-  --color-accent:     #F5A623;
-  --color-bg:         #F9FAFC;
-  --color-text:       #3E4A5B;
-  --color-error:      #D9534F;
-  --color-success:    #5CB85C;
-  --color-info:       #5BC0DE;
+  --color-primary:    #536B58;
+  --color-secondary:  #91A58B;
+  --color-accent:     #BD8068;
+  --color-bg:         #FAF9F4;
+  --color-text:       #303A33;
+  --color-error:      #B84A47;
+  --color-success:    #4A7C59;
+  --color-info:       #4F7CAC;
 
   /* Derived / utility */
-  --color-primary-light:   #EBF2FB;
-  --color-primary-dark:    #1E4066;
-  --color-accent-light:    #FEF3DC;
-  --color-border:          #E0E4EB;
-  --color-muted:           #8A97A8;
+  --color-primary-light:     #EAEFE9;
+  --color-primary-dark:      #3D5041;
+  --color-accent-light:      #F5EBE6;
+  --color-border:            #DDD8C8;
+  --color-muted:             #68736A;
+  --color-surface:           #E8E4D8;
+  --color-surface-elevated:  #FFFFFF;
 
   /* Typography */
   --font-sans: 'Inter', system-ui, 'Segoe UI', Arial, sans-serif;

@@ -6,6 +6,7 @@ import { useSaarthi } from '@/context/useSaarthi'
 import { AccessDenied } from '@/components/common/AccessDenied'
 import { IrregularAttendanceBadge } from '@/components/students/IrregularAttendanceBadge'
 import { DropoutDialog } from '@/components/students/DropoutDialog'
+import { AddStudentDialog } from '@/components/students/AddStudentDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -17,8 +18,10 @@ import {
   Search,
   Users,
   UserX,
+  UserPlus,
   AlertTriangle,
   GraduationCap,
+  CheckCircle2,
 } from 'lucide-react'
 import { cn } from 'cn'
 
@@ -42,6 +45,8 @@ export function StudentList({ onSelectStudent, className }: StudentListProps) {
   // Dropout dialog state for School Leads
   const [dropoutStudent, setDropoutStudent] = useState<Student | null>(null)
   const [isDropoutDialogOpen, setIsDropoutDialogOpen] = useState(false)
+  const [isAddStudentOpen, setIsAddStudentOpen] = useState(false)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
   // Determine authorized classes list
   const availableClasses = useMemo(() => {
@@ -160,8 +165,30 @@ export function StudentList({ onSelectStudent, className }: StudentListProps) {
             <Users className="size-3.5 mr-1" />
             <span>{filteredStudents.length} Students Listed</span>
           </Badge>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setSuccessMessage(null)
+              setIsAddStudentOpen(true)
+            }}
+            className="text-xs"
+          >
+            <UserPlus className="size-4" aria-hidden="true" />
+            <span>Add Student</span>
+          </Button>
         </div>
       </div>
+
+      {successMessage && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-lg border border-[var(--color-success)]/30 bg-[#EEF2E9] p-3 text-xs text-[#3F4E2D]"
+        >
+          <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+          <span>{successMessage}</span>
+        </div>
+      )}
 
       {/* ─── Search and Filters Bar ─── */}
       <Card className="p-4 border-[var(--color-border)]">
@@ -350,6 +377,15 @@ export function StudentList({ onSelectStudent, className }: StudentListProps) {
           setIsDropoutDialogOpen(false)
           setDropoutStudent(null)
         }}
+      />
+
+      {/* ─── Add Student Dialog ─── */}
+      <AddStudentDialog
+        isOpen={isAddStudentOpen}
+        onClose={() => setIsAddStudentOpen(false)}
+        onSuccess={(studentName) =>
+          setSuccessMessage(`Student "${studentName}" added to the directory.`)
+        }
       />
     </div>
   )

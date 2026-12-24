@@ -9,11 +9,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Menu,
-  GraduationCap,
   Bell,
   ShieldCheck,
   User,
   HeartHandshake,
+  LogOut,
 } from 'lucide-react'
 import { cn } from 'cn'
 
@@ -26,7 +26,9 @@ export interface HeaderProps {
 export function Header({ onToggleSidebar, isSidebarOpen, className }: HeaderProps) {
   const {
     currentUser,
+    authenticatedUser,
     switchUserContext,
+    logout,
     settings,
     students,
     studentAttendance,
@@ -72,59 +74,54 @@ export function Header({ onToggleSidebar, isSidebarOpen, className }: HeaderProp
   return (
     <header
       className={cn(
-        'sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-[var(--color-border)] bg-white px-4 md:px-6 shadow-xs',
+        'sticky top-0 z-40 flex h-14 w-full items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-4 md:px-6 transition-colors duration-150',
         className,
       )}
     >
-      {/* ─── Left: Mobile & Tablet Menu + Platform Branding ─── */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      {/* ─── Left: Mobile & Tablet Menu + Clean Wordmark ─── */}
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
         {onToggleSidebar && (
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="sm"
             onClick={onToggleSidebar}
-            aria-label={isSidebarOpen ? 'Close navigation sidebar' : 'Open navigation sidebar'}
+            aria-label={isSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={isSidebarOpen}
-            className="lg:hidden shrink-0 text-[var(--color-text)] hover:bg-[var(--color-primary-light)]"
+            className="shrink-0 text-[var(--color-text)] hover:bg-[var(--color-surface)] px-2"
           >
             <Menu className="size-5" aria-hidden="true" />
+            <span className="hidden sm:inline text-xs font-medium">Menu</span>
           </Button>
         )}
 
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          <div className="flex size-8 sm:size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary)] text-white shadow-xs">
-            <GraduationCap className="size-4 sm:size-5" aria-hidden="true" />
-          </div>
-
-          <div className="flex flex-col min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm sm:text-base font-bold tracking-tight text-[var(--color-primary)]">
-                Saarthi
-              </span>
-              <span className="hidden md:inline-block text-xs font-medium text-[var(--color-muted)]">
-                • School Support & Coordination
-              </span>
-            </div>
-            <span
-              className="text-[11px] sm:text-xs text-[var(--color-text)] truncate max-w-[105px] sm:max-w-[260px] lg:max-w-md font-medium"
-              title={settings.schoolName}
-            >
-              {settings.schoolName}
+        <div className="flex flex-col min-w-0">
+          <div className="flex items-baseline gap-2">
+            <span className="text-lg font-bold tracking-tight text-[var(--color-primary-dark)]">
+              Saarthi
+            </span>
+            <span className="hidden md:inline-block text-xs text-[var(--color-muted)]">
+              School Support & Coordination
             </span>
           </div>
+          <span
+            className="text-[11px] sm:text-xs text-[var(--color-muted)] truncate max-w-[120px] sm:max-w-[260px] lg:max-w-md"
+            title={settings.schoolName}
+          >
+            {settings.schoolName}
+          </span>
         </div>
       </div>
 
       {/* ─── Right: Role Status & Profile Selector ─── */}
-      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-        {/* Attendance alert pill (teachers & leads only) */}
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        {/* Attendance alert pill (teachers & leads only, understated) */}
         {!isVolunteer && attendanceAlertCount > 0 && (
           <div
-            className="hidden sm:flex items-center gap-1.5 rounded-full bg-[var(--color-accent-light)] px-2.5 py-1 text-xs font-semibold text-[var(--color-text)] border border-[var(--color-accent)]"
+            className="hidden sm:flex items-center gap-1.5 rounded-full bg-[var(--color-accent-light)] px-2.5 py-0.5 text-xs font-medium text-[#8A4416] border border-[var(--color-accent)]/30"
             title={`${attendanceAlertCount} student(s) with irregular attendance needing follow-up`}
           >
-            <Bell className="size-3.5 text-[var(--color-accent)] fill-current" aria-hidden="true" />
+            <Bell className="size-3 text-[var(--color-accent)]" aria-hidden="true" />
             <span>{attendanceAlertCount} Alerts</span>
           </div>
         )}
@@ -142,7 +139,7 @@ export function Header({ onToggleSidebar, isSidebarOpen, className }: HeaderProp
           ) : currentUser.isAuthorisedSchoolLead ? (
             <Badge
               variant="default"
-              className="flex items-center gap-1 font-semibold bg-[var(--color-primary-dark)] text-white"
+              className="flex items-center gap-1 font-semibold"
             >
               <ShieldCheck className="size-3.5" aria-hidden="true" />
               <span>Teacher • School Lead</span>
@@ -158,29 +155,48 @@ export function Header({ onToggleSidebar, isSidebarOpen, className }: HeaderProp
           )}
         </div>
 
-        {/* Profile Switcher Dropdown */}
+        {/* Authenticated User Identity (or unauthenticated demo switcher) */}
         <div className="flex items-center gap-2">
-          <label
-            htmlFor="user-profile-select"
-            className="hidden xl:inline-block text-xs font-medium text-[var(--color-muted)] whitespace-nowrap"
+          {authenticatedUser ? (
+            <span className="hidden sm:inline-block text-xs sm:text-sm font-medium text-[var(--color-text)] truncate max-w-[160px] sm:max-w-[220px]">
+              {authenticatedUser.name}
+            </span>
+          ) : (
+            <>
+              <label
+                htmlFor="user-profile-select"
+                className="hidden xl:inline-block text-xs font-medium text-[var(--color-muted)] whitespace-nowrap"
+              >
+                Demo Role:
+              </label>
+              <div className="relative">
+                <select
+                  id="user-profile-select"
+                  aria-label="Switch demo user profile"
+                  value={currentUser.id}
+                  onChange={handleUserChange}
+                  className="h-8 max-w-[130px] sm:max-w-[260px] rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 sm:px-2.5 py-1 text-xs sm:text-sm font-medium text-[var(--color-text)] transition-colors duration-150 hover:border-[var(--color-primary)]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+                >
+                  {MOCK_USERS.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {formatUserLabel(user)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={logout}
+            aria-label="Sign out"
+            className="h-8 px-2 text-xs text-[var(--color-muted)] hover:text-[var(--color-text)]"
           >
-            Active Role:
-          </label>
-          <div className="relative">
-            <select
-              id="user-profile-select"
-              aria-label="Switch active user profile"
-              value={currentUser.id}
-              onChange={handleUserChange}
-              className="h-9 max-w-[130px] sm:max-w-[260px] rounded-lg border border-[var(--color-border)] bg-white px-2 sm:px-2.5 py-1 text-xs sm:text-sm font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
-            >
-              {MOCK_USERS.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {formatUserLabel(user)}
-                </option>
-              ))}
-            </select>
-          </div>
+            <LogOut className="size-4" aria-hidden="true" />
+            <span className="hidden md:inline">Sign out</span>
+          </Button>
         </div>
       </div>
     </header>

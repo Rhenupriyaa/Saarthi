@@ -15,8 +15,6 @@ import {
   BarChart3,
   Settings,
   X,
-  Shield,
-  HeartHandshake,
 } from 'lucide-react'
 import { cn } from 'cn'
 
@@ -158,20 +156,20 @@ export function SidebarNav({
   return (
     <aside
       className={cn(
-        'flex h-full w-64 flex-col border-r border-[var(--color-border)] bg-white select-none',
+        'flex h-full w-56 flex-col border-r border-[var(--color-border)] bg-[var(--color-bg)] select-none',
         className,
       )}
     >
-      {/* ─── Mobile Header (Close button) ─── */}
-      <div className="flex items-center justify-between border-b border-[var(--color-border)] p-4 lg:hidden">
-        <span className="text-sm font-semibold text-[var(--color-primary)]">
-          Navigation Menu
+      {/* ─── Drawer Header (Close button) ─── */}
+      <div className="flex items-center justify-between border-b border-[var(--color-border)] px-4 py-3 bg-[var(--color-surface-elevated)]">
+        <span className="text-sm font-semibold text-[var(--color-primary-dark)]">
+          Navigation
         </span>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-bg)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+            className="rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
             aria-label="Close navigation sidebar"
           >
             <X className="size-5" />
@@ -179,40 +177,9 @@ export function SidebarNav({
         )}
       </div>
 
-      {/* ─── Role Context Card in Sidebar ─── */}
-      <div className="border-b border-[var(--color-border)] bg-[var(--color-bg)] p-3.5">
-        <div className="flex items-center gap-2">
-          {isVolunteer ? (
-            <div className="flex size-7 items-center justify-center rounded-md bg-[var(--color-info)] text-white">
-              <HeartHandshake className="size-4" />
-            </div>
-          ) : isLead ? (
-            <div className="flex size-7 items-center justify-center rounded-md bg-[var(--color-primary-dark)] text-white">
-              <Shield className="size-4" />
-            </div>
-          ) : (
-            <div className="flex size-7 items-center justify-center rounded-md bg-[var(--color-primary)] text-white">
-              <GraduationCap className="size-4" />
-            </div>
-          )}
-          <div className="flex flex-col min-w-0">
-            <span className="text-xs font-semibold text-[var(--color-text)] truncate">
-              {currentUser.name}
-            </span>
-            <span className="text-[10px] text-[var(--color-muted)] truncate">
-              {isVolunteer
-                ? 'Educational Volunteer'
-                : isLead
-                  ? 'Authorised School Lead'
-                  : `Class Teacher (${currentUser.assignedClasses.join(', ') || 'General'})`}
-            </span>
-          </div>
-        </div>
-      </div>
-
       {/* ─── Navigation List ─── */}
       <nav
-        className="flex-1 overflow-y-auto px-3 py-4 space-y-6"
+        className="flex-1 overflow-y-auto px-3 py-5 space-y-6"
         aria-label="Primary navigation"
       >
         {sections.map((section) => {
@@ -221,7 +188,7 @@ export function SidebarNav({
 
           return (
             <div key={section} className="space-y-1">
-              <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
                 {sectionTitles[section]}
               </p>
               <div className="space-y-0.5 pt-1">
@@ -238,11 +205,11 @@ export function SidebarNav({
                         if (onClose) onClose()
                       }}
                       className={cn(
-                        'flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition-colors text-left',
-                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]',
+                        'flex w-full items-center justify-between border-l-2 px-2.5 py-1.5 text-xs transition-colors duration-150 text-left',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] rounded-r-md',
                         isActive
-                          ? 'bg-[var(--color-primary-light)] text-[var(--color-primary)] font-semibold'
-                          : 'text-[var(--color-text)] hover:bg-[var(--color-bg)] hover:text-[var(--color-primary)]',
+                          ? 'border-[var(--color-primary)] text-[var(--color-primary-dark)] font-semibold bg-[var(--color-primary-light)]/50'
+                          : 'border-transparent text-[var(--color-text)]/80 hover:text-[var(--color-text)] hover:bg-[var(--color-surface)]/70',
                       )}
                       aria-current={isActive ? 'page' : undefined}
                     >
@@ -260,7 +227,7 @@ export function SidebarNav({
                       </div>
 
                       {item.badge && (
-                        <span className="ml-2 rounded bg-[var(--color-accent-light)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[var(--color-accent)] border border-[var(--color-accent)]/30">
+                        <span className="ml-2 text-[9px] font-semibold uppercase tracking-wide text-[var(--color-primary)]">
                           {item.badge}
                         </span>
                       )}
@@ -275,9 +242,9 @@ export function SidebarNav({
 
       {/* ─── Footer: Privacy Indicator for Volunteers ─── */}
       {isVolunteer && (
-        <div className="p-3 border-t border-[var(--color-border)] bg-[var(--color-bg)]">
-          <p className="text-[11px] leading-tight text-[var(--color-muted)]">
-            🔒 <strong>Privacy Mode:</strong> Student records and individual PII are protected and inaccessible.
+        <div className="px-3.5 py-3 border-t border-[var(--color-border)] bg-[var(--color-surface)]/50">
+          <p className="text-[11px] leading-relaxed text-[var(--color-muted)]">
+            <strong className="text-[var(--color-text)]">Privacy Mode:</strong> Student records and individual PII are protected.
           </p>
         </div>
       )}

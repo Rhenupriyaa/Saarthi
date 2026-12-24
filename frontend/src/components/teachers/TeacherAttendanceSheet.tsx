@@ -77,22 +77,28 @@ export function TeacherAttendanceSheet({ onBack }: TeacherAttendanceSheetProps) 
     setSuccessMessage(null)
   }
 
-  const handleSaveAttendance = () => {
+  const handleSaveAttendance = async () => {
     if (!canEdit) {
       setErrorMessage('Historical attendance modifications require Authorised School Lead approval (FR-072).')
       return
     }
 
-    const records: Omit<TeacherAttendanceEntry, 'id'>[] = teachers.map((teacher) => ({
+    const activeTeachers = teachers.filter((t) => t.isActive !== false)
+    const records: Omit<TeacherAttendanceEntry, 'id'>[] = activeTeachers.map((teacher) => ({
       teacherId: teacher.id,
       date: selectedDate,
       status: currentStatuses[teacher.id] || 'present',
       recordedBy: currentUser.name,
     }))
 
-    recordTeacherAttendance(selectedDate, records)
-    setSuccessMessage(`Teacher attendance for ${selectedDate} saved successfully.`)
     setErrorMessage(null)
+    setSuccessMessage(null)
+    const result = await recordTeacherAttendance(selectedDate, records)
+    if (!result.success) {
+      setErrorMessage(result.error || 'Failed to save teacher attendance.')
+      return
+    }
+    setSuccessMessage(`Teacher attendance for ${selectedDate} saved successfully.`)
     setDraftStatuses({})
   }
 
